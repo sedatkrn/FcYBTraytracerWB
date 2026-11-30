@@ -7,7 +7,7 @@ from . import settings as S
 class Scene(object):
     """Üçgen listesi + ışın izleme için ön hesaplar. Her şey sahne merkezine göredir (float64)."""
 
-    def __init__(self, tris, colors, alpha=None, mid=None, mtable=None, oid=None, onames=None):
+    def __init__(self, tris, colors, alpha=None, mid=None, mtable=None, oid=None, onames=None, obj_rot=None):
         tris = np.asarray(tris, dtype=np.float64).reshape(-1, 3, 3)
         colors = np.asarray(colors, dtype=np.float64).reshape(-1, 3)
         flat = tris.reshape(-1, 3)
@@ -31,6 +31,9 @@ class Scene(object):
         # nesne: üçgen başına indeks (-1 = bilinmiyor); onames[i] = nesnenin belge adı (tıkla-seç / pick için)
         self.oid = (np.full(len(ok), -1, dtype=np.int32) if oid is None else np.asarray(oid, dtype=np.int32).reshape(-1))[ok]
         self.onames = list(onames or [])
+        # nesne başına dünya dönüşü (K,3,3): doku "nesne" kipinde izdüşüm nesnenin YEREL çerçevesinde
+        # yapılsın diye. Yoksa (None) eski davranış: eksenler dünya ekseni, nesne dönünce doku yerinde kalır.
+        self.obj_rot = None if obj_rot is None else np.asarray(obj_rot, dtype=np.float64).reshape(-1, 3, 3)
         self.n_unit = n / np.sqrt(nn)[:, None]
         a = np.cross(e2, n) / nn[:, None]               # u = (p-v0)·a
         b = np.cross(n, e1) / nn[:, None]               # v = (p-v0)·b
@@ -53,13 +56,25 @@ class Scene(object):
                 t = self.tri[m]
                 o = self.oid[m]
                 order = np.argsort(o, kind="stable")
-                os_ = o[order]
+                os_, t_ = o[order], t[order]
                 starts = np.flatnonzero(np.r_[True, os_[1:] != os_[:-1]])
-                lo = np.minimum.reduceat(t.min(1)[order], starts, axis=0)
-                hi = np.maximum.reduceat(t.max(1)[order], starts, axis=0)
+                ends = np.r_[starts[1:], len(os_)]
                 ids = os_[starts]
-                cen[ids] = (lo + hi) / 2.0
-                hext[ids] = (hi - lo) / 2.0
+                R = self.obj_rot
+                # Kutu nesnenin YEREL çerçevesinde ölçülür: nesne dönünce kutu büyüyüp küçülmez,
+                # "nesneye sığdır" dönerken kaymaz. Dönüşü bilinmeyen nesnede eski yol (dünya ekseni).
+                for i, oid_ in enumerate(ids):
+                    pts = t_[starts[i]:ends[i]].reshape(-1, 3)
+                    Ri = R[oid_] if (R is not None and 0 <= oid_ < len(R)) else None
+                    if Ri is not None and not np.allclose(Ri, np.eye(3), atol=1e-12):
+                        q = pts @ Ri                          # dünya -> yerel (R^T p = p @ R)
+                        lo, hi = q.min(0), q.max(0)
+                        cen[oid_] = ((lo + hi) / 2.0) @ Ri.T   # merkez geri dünyaya
+                        hext[oid_] = (hi - lo) / 2.0
+                    else:
+                        lo, hi = pts.min(0), pts.max(0)
+                        cen[oid_] = (lo + hi) / 2.0
+                        hext[oid_] = (hi - lo) / 2.0
             ob = self._obj_bounds = (cen, hext)
         return ob
 

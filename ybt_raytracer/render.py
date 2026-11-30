@@ -187,9 +187,11 @@ def _tex_params(m):
 def _tex_space(scene, tp, Pc, ng, tid):
     """Doku uzayı: noktaların Q koordinatları (konum, dönme, ölçek uygulanmış), dönmüş normal, nesne yarı boyutu (dünya ise None)."""
     n = len(Pc)
+    nl = ng
     if tp["world"]:
         C = np.tile(-scene.center, (n, 1))
         hext = None
+        Q = Pc - C
     else:
         cen, he = scene.obj_bounds()
         inside = tid < scene.count                              # sanal zemin (tid = count) nesne değildir: dünya koordinatı
@@ -201,8 +203,20 @@ def _tex_space(scene, tp, Pc, ng, tid):
         if okk.any():
             C[okk] = cen[oi[okk]]
             hext[okk] = he[oi[okk]]
-    Q = Pc - C - tp["pos"]
-    nl = ng
+        Q = Pc - C
+        # Nesne kipinde izdüşüm nesnenin YEREL çerçevesinde yapılır: nesne dönünce doku onunla döner.
+        # (Eskiden eksenler dünya eksenleriydi, dönen nesnede doku yerinde kalıyordu.)
+        R = getattr(scene, "obj_rot", None)
+        if R is not None and okk.any():
+            nl = nl.copy()
+            for ov in np.unique(oi[okk]):
+                Ri = R[ov] if 0 <= ov < len(R) else None
+                if Ri is None or np.allclose(Ri, np.eye(3), atol=1e-12):
+                    continue
+                sel = okk & (oi == ov)
+                Q[sel] = Q[sel] @ Ri                            # dünya -> nesne yerel
+                nl[sel] = nl[sel] @ Ri
+    Q = Q - tp["pos"]
     if tp["R"] is not None:
         Q = Q @ tp["R"]
         nl = nl @ tp["R"]

@@ -341,6 +341,15 @@ def _live_shape(root, subname, tgt):
         return None
 
 
+def _rot_matrix(shp):
+    """Şeklin yerleşimindeki dönüşün 3x3 matrisi (birim: yerleşim yoksa / okunamazsa)."""
+    try:
+        m = shp.Placement.Rotation.toMatrix()
+        return np.array([[m.A11, m.A12, m.A13], [m.A21, m.A22, m.A23], [m.A31, m.A32, m.A33]], dtype=np.float64)
+    except Exception:
+        return np.eye(3)
+
+
 def _gather(doc, log, status=_nostatus):
     """
     Görünür, yüzeyli tüm nesneleri dünya koordinatında toplar (Link, Assembly, App::Part, Body dahil).
@@ -543,7 +552,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
         FreeCAD.Console.PrintMessage(
             T("RayTrace: %d nesne bulundu (%.1f sn), sahne köşegeni %.1f mm, tessellate toleransı %.3f mm\n")
             % (len(items), t1 - t0, bb.DiagonalLength, tol))
-    tris, cols, alps, mids, oids, onames = [], [], [], [], [], []
+    tris, cols, alps, mids, oids, onames, orots = [], [], [], [], [], [], []
     mtable, mindex = [], {}
     mlib = _mats.library()
     invisible = []
@@ -554,6 +563,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
         n_before = ntri
         oi = len(onames)
         onames.append(o.Name)
+        orots.append(_rot_matrix(shp))                    # doku "nesne" kipi: izdüşüm nesneyle döner
         base, dc, how = _display_colors(o, tgt, len(shp.Faces))
         abase, ad = _display_opacity(o, tgt, len(shp.Faces))
         mname = _mats.assigned(o) or _mats.assigned(tgt)
@@ -647,7 +657,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
     t2 = time.time()
     status(T("ışın izleme ön hesapları (%d üçgen)...") % ntri, True)
     sc = Scene(np.concatenate(tris), np.concatenate(cols), np.concatenate(alps), np.concatenate(mids), mtable,
-             np.concatenate(oids), onames)
+             np.concatenate(oids), onames, obj_rot=np.array(orots, dtype=np.float64))
     FreeCAD.Console.PrintMessage(T("RayTrace: hazırlık: tarama %.1f sn, üçgenleme %.1f sn, ön hesap %.1f sn\n")
                                  % (t1 - t0, t2 - t1, time.time() - t2))
     return sc, len(items)

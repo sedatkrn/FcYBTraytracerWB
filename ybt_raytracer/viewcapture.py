@@ -248,6 +248,39 @@ def screen_widget(doc=None):
         return None
 
 
+def activate_window(doc):
+    """Belgenin 3B görünümünü öne getirir. Döner: pencere öne alındı mı.
+
+    Ekrandan yakalama, görünümün GERÇEKTEN çizilen pencere olmasını ister: belge arkadaki bir
+    sekmedeyse o pencere küçük ve bayat kalır, kareler bozuk çıkar.
+    """
+    try:
+        import FreeCADGui as Gui
+        from PySide6.QtWidgets import QMdiArea, QGraphicsView
+    except Exception:
+        return False
+    try:
+        mdi = Gui.getMainWindow().findChild(QMdiArea)
+        name = str(getattr(doc, "Label", "") or getattr(doc, "Name", ""))
+        for sub in mdi.subWindowList():
+            if sub.widget() is None or sub.widget().findChild(QGraphicsView) is None:
+                continue
+            if name and name in (sub.windowTitle() or ""):
+                prev = mdi.activeSubWindow()
+                was_max = any(x.isMaximized() for x in mdi.subWindowList())
+                if prev is not sub:
+                    mdi.setActiveSubWindow(sub)
+                # Başka bir belge ekranı kaplıyorsa öne almak yetmez: pencere küçük kalır ve
+                # yakalama o küçük, çizilmeyen pencereden gelir.
+                if was_max and not sub.isMaximized():
+                    sub.showMaximized()
+                Gui.updateGui()
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def capture(view, path, width=None, height=None, doc=None, widget=None):
     """Ekrandaki 3B görünümü yakalayıp PNG olarak yazar. Döner: geçen süre (sn).
 

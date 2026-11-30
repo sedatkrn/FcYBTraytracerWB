@@ -89,6 +89,7 @@ def record_view_stream(doc, scene, out_path, width, height, fps, view=None, shad
     from . import viewcapture
 
     Gui = viewcapture._gui()
+    viewcapture.activate_window(doc)                      # belgenin sekmesi önde olmalı
     view = view or viewcapture.active_view(doc)
     widget = viewcapture.screen_widget(doc)
     if view is None or widget is None:
@@ -176,6 +177,7 @@ def render_frames_view(doc, scene, folder, width, height, view=None, shaded=True
     from . import viewcapture
 
     Gui = viewcapture._gui()
+    viewcapture.activate_window(doc)                      # belgenin sekmesi önde olmalı
     view = view or viewcapture.active_view(doc)
     widget = viewcapture.screen_widget(doc)
     if view is None or widget is None:

@@ -56,6 +56,7 @@ def _lin(c):
 _VS = """#version 130
 uniform vec4 ivc0; uniform vec4 ivc1; uniform vec4 ivc2;
 varying vec3 wpos; varying vec3 wnrm; varying vec3 wcen; varying vec3 whe; varying vec4 dcol; varying vec3 wcam;
+varying vec3 wax; varying vec3 way; varying vec3 waz;
 vec3 toW(vec4 e){ return vec3(dot(ivc0, e), dot(ivc1, e), dot(ivc2, e)); }
 void main(){
   vec4 e = gl_ModelViewMatrix * gl_Vertex;
@@ -66,7 +67,11 @@ void main(){
   vec3 ay = toW(gl_ModelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0));
   vec3 az = toW(gl_ModelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0));
   vec3 lh = %(LH)s;
-  whe = abs(ax) * lh.x + abs(ay) * lh.y + abs(az) * lh.z;
+  // Doku "nesne" kipinde izdüşüm nesnenin YEREL çerçevesinde yapılır (render._tex_space ile aynı):
+  // eksenler nesneyle döner, yarı boyut nesnenin kendi kutusudur. Eskiden eksenler dünya ekseniydi
+  // ve kutu dünyaya hizalıydı; nesne dönünce doku yerinde kalıyor, "nesneye sığdır" kayıyordu.
+  whe = lh;
+  wax = ax; way = ay; waz = az;
   dcol = gl_Color;
   wcam = toW(vec4(0.0, 0.0, 0.0, 1.0));
   gl_Position = ftransform();
@@ -76,6 +81,7 @@ void main(){
 _FS_COMMON = """#version 130
 uniform vec4 ivc0; uniform vec4 ivc1; uniform vec4 ivc2;
 varying vec3 wpos; varying vec3 wnrm; varying vec3 wcen; varying vec3 whe; varying vec4 dcol; varying vec3 wcam;
+varying vec3 wax; varying vec3 way; varying vec3 waz;
 %(SAMPLERS)s
 const float PI = 3.14159265358979;
 const float PI2 = 6.28318530718;
@@ -175,7 +181,13 @@ class Gen(object):
 
     def space_code(self, tp):
         """Q (doku uzayı), nl (dönmüş normal), he (nesne yarı boyutu) — render._tex_space."""
-        o = ["    vec3 Q = P - %s - %s;" % ("vec3(0.0)" if tp["world"] else "wcen", _v3(tp["pos"])), "    vec3 nl = N;"]
+        if tp["world"]:
+            o = ["    vec3 Q = P - %s;" % _v3(tp["pos"]), "    vec3 nl = N;"]
+        else:                                             # nesne kipi: önce nesnenin yerel çerçevesine
+            o = ["    vec3 Q = P - wcen;",
+                 "    Q = vec3(dot(Q, wax), dot(Q, way), dot(Q, waz));",
+                 "    Q -= %s;" % _v3(tp["pos"]),
+                 "    vec3 nl = vec3(dot(N, wax), dot(N, way), dot(N, waz));"]
         if tp["R"] is not None:
             R = tp["R"]
             cols = [_v3(R[:, j]) for j in range(3)]
