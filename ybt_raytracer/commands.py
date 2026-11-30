@@ -26,7 +26,7 @@ Kullanıcı JSON dosyaları ve nesne özellikleri (YBTMaterial / YBTInclude) bu 
 """
 import os
 
-COMMANDS = ("YBT_Render", "YBT_QuickRender", "YBT_GodotRender", "YBT_CyclesRender", "YBT_NewScene", "YBT_DistantLight", "YBT_PointLight", "YBT_SpotLight", "YBT_Camera", "YBT_LookThrough", "YBT_CameraUpdate", "YBT_CameraProperties", "YBT_LightProperties", "YBT_Materials", "YBT_ViewMaterials", "YBT_ViewSettings", "YBT_Options")
+COMMANDS = ("YBT_Render", "YBT_QuickRender", "YBT_GodotRender", "YBT_CyclesRender", "YBT_NewScene", "YBT_DistantLight", "YBT_PointLight", "YBT_SpotLight", "YBT_Camera", "YBT_LookThrough", "YBT_CameraUpdate", "YBT_CameraProperties", "YBT_LightProperties", "YBT_Materials", "YBT_ViewMaterials", "YBT_ViewSettings", "YBT_SceneEditor", "YBT_Options")
 TOOLBAR = "YBT Raytracer"
 MENU = "YBT Raytracer"
 _PARAM = "User parameter:BaseApp/Preferences/Mod/FCYBTRayTracer"      # i18n.py ile aynı grup
@@ -373,6 +373,39 @@ def open_view_settings():
     viewsettings.open_dialog()
 
 
+def open_scene_editor():
+    """Sahne Editörü: zaman çizelgesi, hareket izleri, oynatma ve video alma."""
+    from . import sceneeditor
+    sceneeditor.open_editor()
+
+
+def add_simulation_to_scene():
+    """Ağaçta seçili Assembly simülasyonunu Sahne Editörü'ne hareket izi olarak ekler."""
+    import FreeCAD
+    import FreeCADGui as Gui
+    from . import anim, sceneeditor
+    sims = [o for o in Gui.Selection.getSelection() if anim.is_simulation(o)]
+    if not sims:
+        FreeCAD.Console.PrintError(
+            _tr("YBT: önce ağaçta bir Assembly simülasyonu seçin (Simulations altındaki Simulation).\n"))
+        return
+    ed = sceneeditor.open_editor(sims[0].Document)
+    if ed is None:
+        return
+    for sim in sims:
+        ed.add_simulation(sim)
+
+
+def _simulation_selected():
+    """Seçimde bir Assembly simülasyonu var mı? (sağ tuş girdisinin etkinliği)"""
+    try:
+        import FreeCADGui as Gui
+        from . import anim
+        return any(anim.is_simulation(o) for o in Gui.Selection.getSelection())
+    except Exception:
+        return False
+
+
 def add_light(kind):
     """Etkin belgeye ışık nesnesi ekler. Belge eski (makro dönemi) aydınlatmadaysa yeni sisteme geçirilir."""
     import FreeCAD
@@ -635,6 +668,12 @@ def _commands():
                                  "Görünümdeki önizlemenin ayarları: gölge veren ışık sayısı, nesne yansıması, düz zemin "
                                  "yansıması, ortam tıkanıklığı (AO) ve bunların çözünürlüğü (bu bilgisayara özgü; "
                                  "render'ı değiştirmez)", open_view_settings, needs_doc=False),
+        "YBT_SceneEditor": _Cmd("scene_editor.png", "YBT Sahne Editörü",
+                                "Zaman çizelgesi: Assembly simülasyonlarını ve anahtar kareleri sahneye alır, "
+                                "oynatır ve aralığı video dosyası olarak render eder", open_scene_editor),
+        "YBT_AddSimulation": _Cmd("scene_editor.png", "YBT sahnesine ekle",
+                                  "Seçili Assembly simülasyonunu YBT Sahne Editörü'ne hareket izi olarak ekler",
+                                  add_simulation_to_scene),
         "YBT_EditMaterial": _Cmd("surface_editor.png", "YBT Malzemeyi Düzenle",
                                  "Seçili nesnenin yüzey ayarlarını Malzemeler penceresinde açar ve listede seçer", edit_material),
         "YBT_Options": _Cmd("options.png", "YBT Seçenekler", "İçerik klasörü ve varsayılan ayarlar", open_options),
@@ -656,6 +695,9 @@ class _Manipulator(object):
         insert: çapanın hemen üstüne (menünün üst kısmı); append sona atıyor."""
         if recipient in (None, "View"):
             return [{"insert": "YBT_EditMaterial", "menuItem": "Std_ViewFitAll"}]
+        if recipient == "Tree" and _simulation_selected():
+            # Ağaçta bir Assembly simülasyonuna sağ tuş: hareketi sahne editörüne al.
+            return [{"insert": "YBT_AddSimulation", "menuItem": "Std_TreeSelection"}]
         return []
 
 

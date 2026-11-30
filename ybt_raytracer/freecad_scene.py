@@ -311,6 +311,36 @@ def _nostatus(msg, force=False, frac=None):
     pass
 
 
+def _live_shape(root, subname, tgt):
+    """Kapsayıcı içindeki bir çocuğun dünya şekli; yerleşimi CANLI okunur.
+
+    `Part.getShape(root, subname=...)` çözülmüş alt nesneyi ÖNBELLEKTEN döndürüyor: Assembly
+    simülasyonu (`updateForFrame`) ya da bir makro yerleşimi değiştirdiğinde eski konum geliyor,
+    nesne render'da kıpırdamıyordu (`touch()` de kırmıyor). `getSubObject(subname, retType=4)`
+    ise FreeCAD'in o an çizim için kullandığı matristir.
+
+    Şeklin kendi yerleşimi soyulur (matris, Link'in `LinkTransform` kuralına göre onu zaten içerir)
+    ve matris Placement olarak yazılır: üçgenleme önbelleği yerel köşeleri saklayıp sonraki karede
+    yalnız bu yerleşimi uygular. Döner: shape ya da None (bu yoldan alınamadı, çağıran eski yola düşer).
+    """
+    if not subname:
+        return None
+    try:
+        import FreeCAD
+        import Part
+        M = root.getSubObject(subname, retType=4)
+        if M is None:
+            return None
+        base = Part.getShape(tgt, needSubElement=False, transform=False)
+        if base.isNull() or not base.Faces:
+            return None
+        shp = base.copy()
+        shp.Placement = FreeCAD.Placement(M)
+        return shp
+    except Exception:
+        return None
+
+
 def _gather(doc, log, status=_nostatus):
     """
     Görünür, yüzeyli tüm nesneleri dünya koordinatında toplar (Link, Assembly, App::Part, Body dahil).
@@ -400,7 +430,9 @@ def _gather(doc, log, status=_nostatus):
                 shp = shp.copy()
                 shp.Placement = obj.getGlobalPlacement()
             else:
-                shp = Part.getShape(root, subname=subname, needSubElement=False, transform=True)
+                shp = _live_shape(root, subname, tgt)
+                if shp is None:                           # canlı yol tutmadı: eski (önbellekli) yol
+                    shp = Part.getShape(root, subname=subname, needSubElement=False, transform=True)
             if shp.isNull() or not shp.Faces:
                 return
             if not _sane_bbox(shp):

@@ -1029,4 +1029,122 @@ EN = {
     'YBT Görünüm Ayarları penceresini açar': 'Opens the YBT View Settings window',
     'Görünümdeki önizlemenin ayarları: gölge veren ışık sayısı, nesne yansıması, düz zemin yansıması, ortam tıkanıklığı (AO) ve bunların çözünürlüğü (bu bilgisayara özgü; render\'ı değiştirmez)':
         'Settings for the 3D view preview: number of shadow-casting lights, object reflection, flat-floor reflection, ambient occlusion (AO) and their resolution (specific to this computer; does not change the render)',
+    # --- Sahne Editörü / video (v1.7.0)
+    'YBT Sahne Editörü': 'YBT Scene Editor',
+    'Zaman çizelgesi: Assembly simülasyonlarını ve anahtar kareleri sahneye alır, oynatır ve aralığı video dosyası olarak render eder':
+        'Timeline: brings Assembly simulations and keyframes into the scene, plays them back and renders the range to a video file',
+    'YBT sahnesine ekle': 'Add to YBT scene',
+    'Seçili Assembly simülasyonunu YBT Sahne Editörü\'ne hareket izi olarak ekler':
+        'Adds the selected Assembly simulation to the YBT Scene Editor as a motion track',
+    'YBT: önce ağaçta bir Assembly simülasyonu seçin (Simulations altındaki Simulation).\n':
+        'YBT: first select an Assembly simulation in the tree (Simulation under Simulations).\n',
+    'YBT Sahne Editörü: açık belge yok.\n': 'YBT Scene Editor: no open document.\n',
+    'Öğe': 'Item',
+    'Zaman çizelgesi': 'Timeline',
+    'Kare': 'Frame',
+    'Aralık': 'Range',
+    'FPS': 'FPS',
+    'Başa': 'To start',
+    'Sona': 'To end',
+    'Bir kare geri': 'One frame back',
+    'Oynat / durdur': 'Play / stop',
+    'Seçili nesneyi ekle': 'Add selected object',
+    '3B görünümde ya da ağaçta seçili nesne için anahtar kare izi açar':
+        'Creates a keyframe track for the object selected in the 3D view or the tree',
+    'Anahtar kare': 'Keyframe',
+    'Seçili izin nesnesinin ŞU ANKİ yerleşimini bu kareye anahtar olarak yazar':
+        "Stores the selected track object's CURRENT placement as a key on this frame",
+    'Anahtarı sil': 'Delete key',
+    'İzi kaldır': 'Remove track',
+    'Video Al...': 'Make Video...',
+    'Video Al': 'Make Video',
+    'simülasyon': 'simulation',
+    'anahtar kare': 'keyframe',
+    'Uyarı: ': 'Warning: ',
+    'Kare uygulanamadı: ': 'Could not apply frame: ',
+    'Simülasyon eklenemedi: ': 'Could not add simulation: ',
+    'Önce 3B görünümde ya da ağaçta bir nesne seçin.': 'First select an object in the 3D view or the tree.',
+    '%d öğe eklendi. Nesneyi taşıyıp başka bir karede \'Anahtar kare\'ye basın.':
+        "%d item(s) added. Move the object and press 'Keyframe' on another frame.",
+    '\'%s\' eklendi: %d kare, %d FPS.': "'%s' added: %d frames, %d FPS.",
+    'Önce listeden bir anahtar kare izi seçin (ya da \'Seçili nesneyi ekle\').':
+        "First select a keyframe track in the list (or use 'Add selected object').",
+    'Anahtar kare %d: %s': 'Key on frame %d: %s',
+    'Anahtar kare silindi: %d': 'Key deleted: %d',
+    'Çözünürlük': 'Resolution',
+    'en-boy oranını koru (%.3f)': 'keep aspect ratio (%.3f)',
+    'Biçim': 'Format',
+    'Dosya': 'File',
+    'MP4 video (H.264)': 'MP4 video (H.264)',
+    'WebM video (VP9)': 'WebM video (VP9)',
+    'Animasyonlu GIF': 'Animated GIF',
+    'PNG kare dizisi': 'PNG frame sequence',
+    '%d - %d  (%d kare, %d FPS, %.1f sn)': '%d - %d  (%d frames, %d FPS, %.1f s)',
+    'yazılmış kareleri atla (kaldığı yerden devam)': 'skip frames already written (resume)',
+    'Kareler bir klasöre PNG olarak yazılır (kare_00000.png ...).':
+        'Frames are written to a folder as PNG (kare_00000.png ...).',
+    'Not: video kodekleri çift sayıda piksel ister; boyut 1 piksel kısaltılacak.':
+        'Note: video codecs require an even number of pixels; the size will be reduced by 1 pixel.',
+    'Kare klasörü': 'Frame folder',
+    'Video dosyası': 'Video file',
+    'Render Et': 'Render',
+    'Kareler render ediliyor...': 'Rendering frames...',
+    'Kare %d / %d  (%.1f sn/kare, kalan ~%s)': 'Frame %d / %d  (%.1f s/frame, ~%s left)',
+    'Video yazılıyor...': 'Writing video...',
+    'Video yazılamadı: ': 'Could not write the video: ',
+    'Kareler burada kaldı: ': 'The frames were kept here: ',
+    'Render hatası: ': 'Render error: ',
+    'İptal edildi (%d kare yazıldı: %s)': 'Cancelled (%d frames written: %s)',
+    'Bitti: %s  (%d kare, %s)': 'Done: %s  (%d frames, %s)',
+    'YBT Sahne Editörü: animasyon yazıldı: %s (%d kare, %.1f sn)\n':
+        'YBT Scene Editor: animation written: %s (%d frames, %.1f s)\n',
+    'PyAV kurulu değil (video için gerekli).': 'PyAV is not installed (required for video).',
+    'Pillow kurulu değil (video için gerekli).': 'Pillow is not installed (required for video).',
+    'Pillow kurulu değil (GIF için gerekli).': 'Pillow is not installed (required for GIF).',
+    'Yazılacak kare yok.': 'There are no frames to write.',
+    'Render': 'Render',
+    'Her zaman üstte': 'Always on top',
+    'Pencere FreeCAD\'in üstünde kalır; kareyi sürüklerken görünüm kapanmaz':
+        'The window stays above FreeCAD, so the view is not covered while you drag the frame',
+    'Görünümde render': 'Render in the view',
+    '3B görünümde canlı ışın izleme (Hızlı Render): kare değişince görüntü iri pikselden tam çözünürlüğe doğru yeniden çizilir':
+        'Live ray tracing in the 3D view (Quick Render): when the frame changes the image is redrawn from coarse pixels up to full resolution',
+    'Görünümde render açılamadı: ': 'Could not start rendering in the view: ',
+    'Görünümde render açık: kare değiştikçe görüntü yeniden çizilir (oynatırken yalnız kaba kademe yetişir).':
+        'Rendering in the view is on: the image is redrawn as the frame changes (during playback only the coarse pass keeps up).',
+    'Motor': 'Engine',
+    'Görünüm - hızlı (GLSL önizleme)': 'View - fast (GLSL preview)',
+    'Işın izleyici - tam kalite': 'Ray tracer - full quality',
+    'en-boy oranını koru': 'keep aspect ratio',
+    '3B görünüm bulunamadı.': 'No 3D view found.',
+    '3B görünüm ekran dışı kaydedilir: malzeme, doku, gölge, yansıma, kırılma ve AO görünümdeki ayarlarla gelir (GI ve sanal zemin yok). Kare başına saniyenin altında.':
+        'The 3D view is saved offscreen: materials, textures, shadows, reflection, refraction and AO come with the settings of the view (no GI, no virtual floor). Under a second per frame.',
+    'Her kare ışın izleyiciyle hesaplanır: Render panelindeki tam kalite (GI, sanal zemin, kenar yumuşatma). Kare başına birkaç saniye.':
+        'Every frame is computed by the ray tracer: the full quality of the Render panel (GI, virtual floor, anti-aliasing). A few seconds per frame.',
+    'Uyarı: "Görünümde Malzemeler" kapalı; kayıt düz FreeCAD görünümü olur.':
+        'Warning: "Materials in the view" is off; the recording will be the plain FreeCAD view.',
+    'kenar çizgisiz (Shaded)': 'no edge lines (Shaded)',
+    'Kayıt boyunca çizim kipi Shaded olur: nesnelerin siyah kenar çizgileri kareye girmez. Yalnız görünüm motorunda geçerli.':
+        'During the recording the draw style is set to Shaded, so the black edge lines of objects do not appear in the frame. Only applies to the view engine.',
+    'Kare 3B görünümün ekrandaki hâlinden alınır: malzeme, doku, ışık parlaması, gölge, yansıma, kırılma ve AO olduğu gibi gelir (GI ve sanal zemin yok). Kare başına ~10 ms.':
+        'The frame is taken from the 3D view as it appears on screen: materials, textures, light highlights, shadows, reflection, refraction and AO come exactly as they are (no GI, no virtual floor). About 10 ms per frame.',
+    'Çözünürlük görünümün boyutundan gelir (şu an %dx%d); daha büyüğünü isterseniz kare ölçeklenir. Net büyük kare için FreeCAD penceresini büyütün. Kayıt boyunca pencere ekranda görünür kalmalı.':
+        'The resolution comes from the size of the view (currently %dx%d); a larger value scales the frame up. For a sharp larger frame, enlarge the FreeCAD window. The window must stay visible on screen during the recording.',
+    'Otomatik anahtar': 'Auto key',
+    'Bir nesneyi taşıyınca / döndürünce o kareye anahtar kendiliğinden yazılır (LightWave\'in Auto Key\'i). Kapalıyken \'Anahtar kare\' düğmesine basmazsan hareketin bir sonraki kare değişiminde silinir.':
+        "When you move or rotate an object, a key is written on that frame automatically (LightWave's Auto Key). With it off, if you don't press 'Keyframe' your change is discarded at the next frame change.",
+    'Otomatik anahtar: kare %d, %s': 'Auto key: frame %d, %s',
+    'Otomatik anahtar açık: nesneyi oynatınca o kareye anahtar yazılır.':
+        'Auto key is on: moving an object writes a key on that frame.',
+    'Önceki anahtar kare': 'Previous keyframe',
+    'Sonraki anahtar kare': 'Next keyframe',
+    'Anahtar kare yok.': 'There are no keyframes.',
+    'İptal': 'Cancel',
+    # --- eskiden eksik kalan yüzey ipuçları
+    'Yüzeyde ince, keskin yansıtan şeffaf katman (araba boyası, lake). Yerleşik motorda ve Cycles/Godot köprüsünde görünür':
+        'A thin, sharply reflecting transparent layer on the surface (car paint, lacquer). Visible in the built-in engine and in the Cycles/Godot bridge',
+    'Işık camın içinde ilerledikçe renklenir Yerleşik motorda ince kabuk yaklaşımı (kalınlığa bakmaz), Cycles\'ta gerçek kalınlıkla':
+        'Light takes on colour as it travels through the glass. A thin-shell approximation in the built-in engine (thickness is ignored), with real thickness in Cycles',
+    'RGB normal haritası (yeşil kanal yukarı = OpenGL; DirectX haritası için katmanda \'ters\'i işaretleyin). Şimdilik yalnız Cycles/Godot köprüsünde görünür; gücü Bump yüksekliği ayarıdır':
+        "An RGB normal map (green channel up = OpenGL; tick 'invert' on the layer for a DirectX map). For now visible only in the Cycles/Godot bridge; its strength is the Bump height setting",
 }

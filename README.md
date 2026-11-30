@@ -15,6 +15,8 @@ Aktif 3B görünümün kamerasından sahneyi render eder, önizlemeyi pencerede 
 - Saydamlık (cam), Fresnel yansıması ve **cam kırılması** (Snell yasası, kırılma indisi ayarlanır), isteğe bağlı yüzey yansıması
 - **Yumuşak yüzeyler**: küre/simit/silindir pürüzsüz gölgelenir, keskin kenarlar korunur
 - **Sanal zemin**: sahnenin en altına otomatik yerleşir; renk, opaklık, yansıma ve yükseklik ofseti ayarlanır; **7 hazır doku** (travertin, çakıl, mermer, taş, terrakota, sıva, ahşap) ya da kendi görüntünüz
+- **Sahne Editörü**: zaman çizelgesi, Assembly simülasyonları ve anahtar kareler; aralığı **MP4 / WebM / GIF / PNG dizisi** olarak render eder (ağaçta bir `Simulation`'a sağ tuş > "YBT sahnesine ekle")
+- Animasyon iki motorla render edilir: **görünüm** (GLSL önizleme, ~45 ms/kare) ya da **ışın izleyici** (tam kalite, GI ve sanal zemin dahil)
 - Kenar yumuşatma (yalnızca kenar piksellerinde 2x2 / 3x3 / 4x4)
 - 4 kalite kademesi (Low, **Hızlı** varsayılan, ...); büyük montajlar için hızlı mod
 - Büyük sahnelerde hızlandırma: ekran karoları, otomatik boyutlu ışık ızgarası, küme hiyerarşisi, sahne önbelleği
@@ -147,6 +149,8 @@ A fast, **dependency-free** ray-tracer **workbench** for FreeCAD (just FreeCAD's
 - Transparency (glass) with Fresnel reflection and **refraction** (Snell's law, adjustable IOR), optional surface reflection
 - **Smooth surfaces**: spheres/tori/cylinders shaded smoothly, sharp edges preserved
 - **Virtual floor**: placed at the scene's lowest point automatically; colour, opacity, reflection and height offset adjustable; **7 built-in textures** (travertine, gravel, marble, stone, terracotta, plaster, wood) or your own image
+- **Scene Editor**: timeline with Assembly simulations and keyframes; renders the range to **MP4 / WebM / GIF / a PNG sequence** (right-click a `Simulation` in the tree > "Add to YBT scene")
+- Animations render with either engine: the **view** (GLSL preview, ~45 ms/frame) or the **ray tracer** (full quality, GI and virtual floor included)
 - Edge-only anti-aliasing (2x2 / 3x3 / 4x4)
 - 4 quality levels (Low, **Fast** default, ...), suited to large assemblies
 - Large-scene acceleration: screen tiles, auto-sized light-space grid, cluster hierarchy, scene cache
@@ -270,6 +274,11 @@ ybt_raytracer/
   materials.py       malzeme kütüphanesi, dahil et işareti / materials, include flag
   surface_ui.py      malzeme penceresi / material window
   api.py             arayüzsüz API, animasyon / headless API, animation
+  anim.py            zaman çizelgesi, izler, anahtar kareler / timeline, tracks, keyframes
+  sceneeditor.py     Sahne Editörü penceresi / Scene Editor window
+  video.py           kare döngüsü, mp4/webm/gif yazımı / frame loop, video writers
+  videoui.py         "Video Al" penceresi / "Make Video" dialog
+  viewcapture.py     görünümün ekran dışı kaydı / offscreen capture of the view
 examples/
   FC_ybt_turntable.FCMacro   animasyon örneği / animation example
 CHANGELOG.md
