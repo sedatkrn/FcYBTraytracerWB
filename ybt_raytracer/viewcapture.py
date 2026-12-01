@@ -113,7 +113,8 @@ def shaded_mode(view, on=True):
 
     def restore():
         try:
-            vw.setOverrideMode("As Is")
+            from . import viewmat
+            vw.setOverrideMode("Shaded" if viewmat.is_on() else "As Is")    # önizleme açıksa Shaded kalsın
         except Exception:
             pass
 

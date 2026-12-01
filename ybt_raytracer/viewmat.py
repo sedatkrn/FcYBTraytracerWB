@@ -157,6 +157,10 @@ def _cam_cb(_ud, action):
         coin = _coin()
         if not action.isOfType(coin.SoGLRenderAction.getClassTypeId()):
             return
+        try:
+            _watch_ctx()                                  # bağlam değişince (F11) kaynaklar ölü bağlamda kalmasın
+        except Exception:
+            pass
         vm = coin.SoViewingMatrixElement.get(action.getState()).inverse()
         for j, p in enumerate(_iv_params()):
             v = (vm[0][j], vm[1][j], vm[2][j], vm[3][j])
@@ -300,6 +304,74 @@ def _destroy_raw(widget=None):
         except Exception:
             pass
     _st["raw"] = None
+
+
+def _watch_ctx():
+    """Görünümün GL bağlamını izler: Qt bağlamı silmeden ÖNCE bütün GL kaynaklarımız onun içinde bırakılır.
+
+    Tam ekrana geçince (F11) ya da görünüm yeniden yerleşince QOpenGLWidget bağlamını silip YENİSİNİ açar. Kaynaklar
+    bağlamın adresine (`id(ctx)`) göre saklanıyordu; yeni bağlam çoğu zaman aynı adrese düşüyor, kod eski dokuları kendi
+    bağlamınınmış sanıyor ve boyut değişince onları silmeye kalkıyordu: `QOpenGLTexture.destroy()` ölmüş bağlamın
+    paylaşım grubuna bakıp FreeCAD'i çökertiyordu (çekirdek dökümü: QOpenGLContext::shareGroup <- areSharing <-
+    QOpenGLTexturePrivate::destroy, SoPythonCallBack içinden). Çökmediğinde de eski boyutun AO / yansıma dokusu yeni
+    görünümde okunuyor, kameraya yapışık "hayalet gölge" çıkıyordu. Sinyal bağlam henüz yaşarken gelir; Qt'nin önerdiği
+    gibi bileşen etkinleştirilip kaynaklar bırakılır, yeni bağlamda her şey sıfırdan kurulur.
+    """
+    from PySide6.QtGui import QOpenGLContext
+    ctx = QOpenGLContext.currentContext()
+    if ctx is None:
+        return
+    seen = _st.setdefault("gl_ctxs", {})
+    key = id(ctx)
+    if seen.get(key) is ctx:
+        return
+    seen[key] = ctx
+    try:
+        ctx.aboutToBeDestroyed.connect(lambda k=key: _on_ctx_destroyed(k))
+    except Exception:
+        seen.pop(key, None)
+
+
+def _on_ctx_destroyed(key):
+    """Bağlam silinmek üzere: AO, gölge, düzlemsel yansıma ve ortak dokuların GL kaynaklarını bırak."""
+    _st.setdefault("gl_ctxs", {}).pop(key, None)
+    w = _gl_widget()
+    if w is not None:
+        try:
+            w.makeCurrent()
+        except Exception:
+            w = None
+    for name in ("ao", "shadow"):
+        mgr = _st.get(name)
+        if mgr is not None:
+            try:
+                mgr.release(None)                         # bağlam zaten etkin
+            except Exception:
+                pass
+    try:
+        from . import viewmirror as _vmr
+        _vmr._st["fbo"] = None                            # yalnız ara bellek; yansıma açık kalır, sonraki karede yeniden kurulur
+        _vmr._st["ctx"] = None
+        _vmr._st["size"] = None
+        _vmr._st["vpk"] = None
+    except Exception:
+        pass
+    raw = _st.get("raw")
+    olds = list(_st.pop("raw_old", []) or [])
+    if raw:
+        olds += list(raw["tex"].values())
+        raw["tex"] = {}
+        raw["ctx"] = None                                 # birimler (units) kalır: dokular yeni bağlamda yeniden yüklenir
+    for t in olds:
+        try:
+            t.destroy()
+        except Exception:
+            pass
+    if w is not None:
+        try:
+            w.doneCurrent()
+        except Exception:
+            pass
 
 
 def _bind_raw():
@@ -1166,12 +1238,27 @@ def _schedule(ms=250):
     t.start(ms)
 
 
+def _draw_style(on):
+    """Önizleme açıkken 3B görünüm "Shaded" çizilir: nesnelerin siyah kenar çizgileri malzemeyi bozmaz.
+
+    FreeCAD'de o anki çizim kipini OKUYAN bir API yok (`setOverrideMode` var, getter yok); bu yüzden kapatınca
+    varsayılan olan "As Is"e dönülür (Video Al'daki `viewcapture.shaded_mode` ile aynı sınırlama).
+    """
+    try:
+        import FreeCADGui as Gui
+        v = Gui.ActiveDocument.ActiveView
+        v.getViewer().setOverrideMode("Shaded" if on else "As Is")
+    except Exception:
+        pass
+
+
 def start():
     import FreeCAD
     if _st["on"]:
         refresh()
         return
     _st["on"] = True
+    _draw_style(True)
     if _st["obs"] is None:
         _st["obs"] = _Obs()
         FreeCAD.addDocumentObserver(_st["obs"])
@@ -1180,7 +1267,10 @@ def start():
 
 def stop():
     import FreeCAD
+    was_on = _st["on"]
     _st["on"] = False
+    if was_on:
+        _draw_style(False)
     if _st["obs"] is not None:
         try:
             FreeCAD.removeDocumentObserver(_st["obs"])
