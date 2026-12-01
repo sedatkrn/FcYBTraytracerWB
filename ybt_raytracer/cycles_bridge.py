@@ -145,6 +145,11 @@ def _cam_cfg(camera, center, k):
 def collect_motion(doc, anim_scene, base, tess_cache, frames, camera_fn=None, busy=None):
     """Her karede izleri uygular, sahneyi önbellekten toplar, hareket eden nesnelerin dönüşümünü çıkarır.
 
+    Dönüşüm sahne toplayıcının sakladığı nesne yerleşiminden KESİN olarak hesaplanır: D = P_kare · P_0⁻¹ (üçgenleme
+    önbelleği köşeleri tam olarak bu yerleşimle taşır). İlk sürüm dönüşümü köşelerden Kabsch ile tahmin ediyordu;
+    sahne yapısı üçgenleri kareler arasında yeniden sıraladığından eşleşme bozuluyor, dönen disk yalpalıyor, sürgüye
+    olmayan bir dönme geliyordu (artık 6-110 mm). Kabsch yalnız yerleşimi okunamayan nesnelerde yedek.
+
     base: kare 0'ın prepare_scene çıktısı (glb bundan yazılır). Döner: (objs, cams) — objs: {düğüm adı: [kare başına
     4x4 (Blender'da holder'a göre yerel, metre)]}, cams: kare başına kamera sözlüğü ya da None (kamera sabit).
     busy(i, n) False dönerse None döner (iptal).
@@ -165,7 +170,20 @@ def collect_motion(doc, anim_scene, base, tess_cache, frames, camera_fn=None, bu
         if list(cur.onames) != list(base.onames):
             raise RuntimeError("Kare %d: sahnedeki nesneler değişti (görünürlük?); Cycles animasyonu nesne listesi "
                                "sabit kalmalı." % f)
+        pl0, plf = getattr(base, "obj_pl", None), getattr(cur, "obj_pl", None)
         for oid, A in pts0.items():
+            if pl0 is not None and plf is not None:
+                D = plf[oid] @ np.linalg.inv(pl0[oid])
+                if float(np.abs(D - np.eye(4)).max()) <= 1e-9:
+                    mats[oid].append(None)
+                    continue
+                R, t = D[:3, :3], D[:3, 3]
+                T = np.eye(4)
+                T[:3, :3] = R
+                T[:3, 3] = (R @ c0 + t - c0) * gb.MM
+                mats[oid].append(T)
+                moved.add(oid)
+                continue
             B = _obj_points(cur, oid)
             if len(B) != len(A):
                 raise RuntimeError("Kare %d: '%s' nesnesinin şekli değişti; yalnız katı cisim hareketi aktarılabilir."

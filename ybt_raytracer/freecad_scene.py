@@ -552,7 +552,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
         FreeCAD.Console.PrintMessage(
             T("RayTrace: %d nesne bulundu (%.1f sn), sahne köşegeni %.1f mm, tessellate toleransı %.3f mm\n")
             % (len(items), t1 - t0, bb.DiagonalLength, tol))
-    tris, cols, alps, mids, oids, onames, orots = [], [], [], [], [], [], []
+    tris, cols, alps, mids, oids, onames, orots, opls = [], [], [], [], [], [], [], []
     mtable, mindex = [], {}
     mlib = _mats.library()
     invisible = []
@@ -564,6 +564,10 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
         oi = len(onames)
         onames.append(o.Name)
         orots.append(_rot_matrix(shp))                    # doku "nesne" kipi: izdüşüm nesneyle döner
+        try:                                              # tam dünya yerleşimi (animasyon aktarımı: Cycles köprüsü)
+            opls.append(_matrix4(shp.Placement))
+        except Exception:
+            opls.append(np.eye(4))
         base, dc, how = _display_colors(o, tgt, len(shp.Faces))
         abase, ad = _display_opacity(o, tgt, len(shp.Faces))
         mname = _mats.assigned(o) or _mats.assigned(tgt)
@@ -658,6 +662,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
     status(T("ışın izleme ön hesapları (%d üçgen)...") % ntri, True)
     sc = Scene(np.concatenate(tris), np.concatenate(cols), np.concatenate(alps), np.concatenate(mids), mtable,
              np.concatenate(oids), onames, obj_rot=np.array(orots, dtype=np.float64))
+    sc.obj_pl = np.array(opls, dtype=np.float64)          # (nesne, 4, 4): köşeler = yerel @ obj_pl (önbellek sözleşmesi)
     FreeCAD.Console.PrintMessage(T("RayTrace: hazırlık: tarama %.1f sn, üçgenleme %.1f sn, ön hesap %.1f sn\n")
                                  % (t1 - t0, t2 - t1, time.time() - t2))
     return sc, len(items)
