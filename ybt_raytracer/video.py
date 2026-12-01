@@ -218,13 +218,16 @@ def render_frames_view(doc, scene, folder, width, height, view=None, shaded=True
 
 
 def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
-                  progress=None, cancel=None, skip_existing=False):
+                  progress=None, cancel=None, skip_existing=False, busy=None):
     """Aralıktaki her kareyi `folder` içine PNG olarak yazar. Döner: (yollar, iptal_edildi_mi).
 
     progress(i, n, kare_no, saniye)  her kareden sonra çağrılır
     cancel()                         True dönerse döngü durur (yazılan kareler kalır)
     skip_existing                    True: zaten yazılmış kareler atlanır (kaldığı yerden devam)
+    busy(i, n, kare_no, saniye)      kare HESAPLANIRKEN ~0,15 sn'de bir çağrılır (arayüz canlı kalsın); False
+                                     dönerse kare yarıda kesilir ve döngü iptal sayılır
     """
+    from .parallel import _Cancelled
     import time
     from . import api
 
@@ -243,8 +246,15 @@ def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
             continue
         t0 = time.time()
         scene.apply(doc, f)
-        api.render_document(doc, path, width=width, height=height, camera=camera,
-                            tess_cache=cache, settings=settings or {})
+        tick = None
+        if busy is not None:
+            def tick(i=i, f=f, t0=t0):
+                return busy(i + 1, n, f, time.time() - t0)
+        try:
+            api.render_document(doc, path, width=width, height=height, camera=camera,
+                                tess_cache=cache, settings=settings or {}, tick=tick)
+        except _Cancelled:
+            return files, True
         files.append(path)
         if progress is not None:
             progress(i + 1, n, f, time.time() - t0)

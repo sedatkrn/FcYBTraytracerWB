@@ -1520,11 +1520,36 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
         return ok
 
     def run_procs(items, fn, on_done):
-        """Çocuk süreçlerle (fork): süreç j, j, j+n, j+2n... numaralı işleri yapar; bitenler ortak bellekteki
-        bayraklarla bildirilir. Ana süreç arayüzü canlı tutar. Döner: True / False (iptal)."""
+        """Çocuk süreçlerle (fork): her süreç ORTAK bir sayaçtan sıradaki işi alır (dinamik kuyruk); bitenler ortak
+        bellekteki bayraklarla bildirilir. Ana süreç arayüzü canlı tutar. Döner: True / False (iptal).
+
+        Eskiden paylaştırma sabitti (süreç j: j, j+n, j+2n... işleri). Şeritlerin maliyeti çok farklı olabiliyor
+        (camlı / dokulu nesnenin geçtiği şerit boş gökyüzü şeridinin onlarca katı): ağır şeritleri alan bir iki süreç
+        dakikalarca çalışırken öbürleri işini bitirip çıkıyor, çekirdeklerin çoğu boşta kalıyordu (320x240'ta 15
+        şerit / 8 süreç: son 1,5 dakikada yalnız 2 çekirdek çalışıyordu). Kuyrukta boşalan süreç sıradaki şeridi alır.
+        """
         import signal
         n = min(nthr, len(items))
         flags = mmap.mmap(-1, len(items))
+        # Ortak sayaç: 8 baytlık paylaşılan bellek + POSIX kayıt kilidi (lockf, süreç başına; fork'la paylaşılmaz).
+        # multiprocessing.Value KULLANILMAZ: kilidi bir "resource_tracker" yardımcı süreci açıyor, o da sys.executable'ı,
+        # yani FreeCAD'in kendisini çalıştırmaya kalkıyor.
+        try:
+            import fcntl
+            import tempfile
+            lk = tempfile.TemporaryFile()
+            cnt = mmap.mmap(-1, 8)
+
+            def take():
+                fcntl.lockf(lk, fcntl.LOCK_EX)
+                try:
+                    i_ = int.from_bytes(cnt[:8], "little")
+                    cnt[:8] = (i_ + 1).to_bytes(8, "little")
+                finally:
+                    fcntl.lockf(lk, fcntl.LOCK_UN)
+                return i_
+        except Exception:
+            take = None
         pids = []
         try:
             for j in range(n):
@@ -1534,9 +1559,17 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
                     try:
                         tk.fn = None
                         _limit_blas(1)
-                        for i in range(j, len(items), n):
-                            fn(items[i])
-                            flags[i] = 1
+                        if take is None:                      # kilit kurulamadıysa eski sabit paylaştırma
+                            for i in range(j, len(items), n):
+                                fn(items[i])
+                                flags[i] = 1
+                        else:
+                            while True:
+                                i = take()
+                                if i >= len(items):
+                                    break
+                                fn(items[i])
+                                flags[i] = 1
                     except BaseException:
                         try:
                             import traceback

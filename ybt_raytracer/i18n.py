@@ -1140,6 +1140,7 @@ EN = {
     'Sonraki anahtar kare': 'Next keyframe',
     'Anahtar kare yok.': 'There are no keyframes.',
     'İptal': 'Cancel',
+    'Kare %d / %d hesaplanıyor... %d sn': 'Computing frame %d / %d... %d s',
     # --- çoklu simülasyon izi
     "Uyarı: '%s' ve '%s' aynı parçaları sürüyor (%d parça); örtüşen karelerde listede alttaki kazanır.":
         "Warning: '%s' and '%s' drive the same parts (%d parts); where frames overlap, the lower one in the list wins.",

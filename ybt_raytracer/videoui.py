@@ -261,6 +261,17 @@ def _run_render(editor, folder, out_path, fmt, w, h, cam, resume, engine="ray", 
         prog.setValue(i)
         QtGui.QApplication.processEvents()
 
+    def on_busy(i, total, frame_no, secs):
+        """Kare hesaplanırken: arayüz donmasın (masaüstü 'yanıt vermiyor' demesin), iptal kare ortasında da işlesin."""
+        if state.get("busy_i") != i:
+            state["busy_i"] = i
+            state["busy_t"] = 0.0
+        if secs - state.get("busy_t", 0.0) >= 1.0 or secs < 0.2:
+            state["busy_t"] = secs
+            prog.setLabelText(T("Kare %d / %d hesaplanıyor... %d sn") % (i, total, int(secs)))
+        QtGui.QApplication.processEvents()
+        return not prog.wasCanceled()
+
     errs = scene.prepare(doc)
     if errs:
         editor.status(T("Uyarı: ") + "; ".join(errs))
@@ -294,7 +305,7 @@ def _run_render(editor, folder, out_path, fmt, w, h, cam, resume, engine="ray", 
         else:
             files, cancelled = video.render_frames(doc, scene, folder, w, h, camera=cam,
                                                    progress=on_progress, cancel=prog.wasCanceled,
-                                                   skip_existing=resume)
+                                                   skip_existing=resume, busy=on_busy)
     except Exception as ex:
         prog.close()
         import traceback
