@@ -67,6 +67,7 @@ def open_dialog(editor):
     cb_engine = QtGui.QComboBox()
     cb_engine.addItem(T("Görünüm - hızlı (GLSL önizleme)"), "view")
     cb_engine.addItem(T("Işın izleyici - tam kalite"), "ray")
+    cb_engine.addItem(T("Blender Cycles - GPU"), "cycles")
     cb_engine.setCurrentIndex(0 if (view is not None and viewcapture.materials_on()) else 1)
     form.addRow(T("Motor"), cb_engine)
 
@@ -130,6 +131,14 @@ def open_dialog(editor):
     cb_shaded.setChecked(True)
     form.addRow("", cb_shaded)
 
+    sp_samples = QtGui.QSpinBox()
+    sp_samples.setRange(1, 4096)
+    sp_samples.setValue(_cycles_samples())
+    sp_samples.setToolTip(T("Cycles piksel başına örnek sayısı. Gürültü giderme açık: 32-64 çoğu sahneye yeter, "
+                            "çok camlı sahnelerde 128."))
+    lbl_samples = QtGui.QLabel(T("Örnek sayısı"))
+    form.addRow(lbl_samples, sp_samples)
+
     cb_resume = QtGui.QCheckBox(T("yazılmış kareleri atla (kaldığı yerden devam)"))
     form.addRow("", cb_resume)
     lay.addLayout(form)
@@ -155,6 +164,8 @@ def open_dialog(editor):
         sp_w.blockSignals(False); sp_h.blockSignals(False)
         lock.setText(T("en-boy oranını koru (%.3f)") % aspect[0])
         cb_shaded.setEnabled(engine() == "view")
+        sp_samples.setVisible(engine() == "cycles")
+        lbl_samples.setVisible(engine() == "cycles")
         cb_resume.setEnabled(not (engine() == "view" and fmt() != "png"))
         fmt_changed()
 
@@ -175,6 +186,10 @@ def open_dialog(editor):
                 lines.append(T("Çözünürlük görünümün boyutundan gelir (şu an %dx%d); daha büyüğünü isterseniz kare "
                                "ölçeklenir. Net büyük kare için FreeCAD penceresini büyütün. Kayıt boyunca pencere "
                                "ekranda görünür kalmalı.") % (vw, vh))
+        elif engine() == "cycles":
+            lines.append(T("Kareler Blender Cycles ile ekran kartında hesaplanır: gerçek yol izleme (cam, yansıma, "
+                           "dolaylı ışık), malzemeler ve ışıklar Cycles köprüsünden. Sahne bir kez aktarılır, Blender tek "
+                           "seferde açılır; kare başına birkaç saniye (mekanizma, 640x400, 32 örnek: ~2 sn)."))
         else:
             lines.append(T("Her kare ışın izleyiciyle hesaplanır: Render panelindeki tam kalite "
                            "(GI, sanal zemin, kenar yumuşatma). Kare başına birkaç saniye."))
@@ -225,16 +240,37 @@ def open_dialog(editor):
         else:
             folder = os.path.join(os.path.dirname(out_path) or ".",
                                   "." + os.path.splitext(os.path.basename(out_path))[0] + "_kareler")
+        if engine() == "cycles":
+            _set_cycles_samples(int(sp_samples.value()))
         dlg.accept()
         _run_render(editor, folder, out_path, f, w, h, cam, bool(cb_resume.isChecked()),
-                    engine=engine(), view=view, shaded=bool(cb_shaded.isChecked()))
+                    engine=engine(), view=view, shaded=bool(cb_shaded.isChecked()),
+                    samples=int(sp_samples.value()))
 
     b_ok.clicked.connect(run)
     theme.apply(dlg)
     dlg.exec_()
 
 
-def _run_render(editor, folder, out_path, fmt, w, h, cam, resume, engine="ray", view=None, shaded=True):
+def _cycles_samples():
+    try:
+        import FreeCAD
+        from .commands import _PARAM
+        return int(FreeCAD.ParamGet(_PARAM).GetInt("CyclesVideoSamples", 64))
+    except Exception:
+        return 64
+
+
+def _set_cycles_samples(n):
+    try:
+        import FreeCAD
+        from .commands import _PARAM
+        FreeCAD.ParamGet(_PARAM).SetInt("CyclesVideoSamples", int(n))
+    except Exception:
+        pass
+
+
+def _run_render(editor, folder, out_path, fmt, w, h, cam, resume, engine="ray", view=None, shaded=True, samples=64):
     """Kare döngüsünü ilerleme penceresiyle çalıştırır, sonra video dosyasını yazar."""
     import time
     from PySide import QtGui, QtCore
@@ -302,6 +338,26 @@ def _run_render(editor, folder, out_path, fmt, w, h, cam, resume, engine="ray", 
             files, cancelled = video.render_frames_view(doc, scene, folder, w, h, view=view,
                                                         shaded=shaded, progress=on_progress,
                                                         cancel=prog.wasCanceled, skip_existing=resume)
+        elif engine == "cycles":
+            from . import commands, cycles_bridge, lightobj
+            from . import settings as S
+            exe = commands._blender_exe()
+            if exe is None:
+                prog.close()
+                return
+            commands._load_panel_settings(doc)
+            lightobj.apply_to_settings(doc)
+            lights = list(S._OBJ_LIGHTS) if getattr(S, "_OBJ_LIGHTS", None) else None
+
+            def on_busy_txt(txt):
+                prog.setLabelText(txt)
+                QtGui.QApplication.processEvents()
+                return not prog.wasCanceled()
+            files, cancelled = cycles_bridge.render_animation(doc, scene, folder, w, h, cam, samples=samples,
+                                                              device="GPU", progress=on_progress, busy=on_busy_txt,
+                                                              skip_existing=resume, blender=exe, lights=lights)
+            scene.restore(doc)                                # hareket çıkarılırken uygulanan kareler
+            scene.remember(doc)
         else:
             files, cancelled = video.render_frames(doc, scene, folder, w, h, camera=cam,
                                                    progress=on_progress, cancel=prog.wasCanceled,

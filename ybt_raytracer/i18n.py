@@ -1141,6 +1141,14 @@ EN = {
     'Anahtar kare yok.': 'There are no keyframes.',
     'İptal': 'Cancel',
     'Kare %d / %d hesaplanıyor... %d sn': 'Computing frame %d / %d... %d s',
+    'Blender Cycles - GPU': 'Blender Cycles - GPU',
+    'Örnek sayısı': 'Samples',
+    'Cycles piksel başına örnek sayısı. Gürültü giderme açık: 32-64 çoğu sahneye yeter, çok camlı sahnelerde 128.': 'Cycles samples per pixel. Denoising is on: 32-64 is enough for most scenes, 128 for scenes with a lot of glass.',
+    'Kareler Blender Cycles ile ekran kartında hesaplanır: gerçek yol izleme (cam, yansıma, dolaylı ışık), malzemeler ve ışıklar Cycles köprüsünden. Sahne bir kez aktarılır, Blender tek seferde açılır; kare başına birkaç saniye (mekanizma, 640x400, 32 örnek: ~2 sn).': 'Frames are rendered by Blender Cycles on the graphics card: real path tracing (glass, reflection, indirect light), materials and lights via the Cycles bridge. The scene is exported once and Blender is started once; a few seconds per frame (mechanism, 640x400, 32 samples: ~2 s).',
+    'Blender için sahne hazırlanıyor...': 'Preparing the scene for Blender...',
+    'Hareket çıkarılıyor: kare %d / %d': 'Extracting motion: frame %d / %d',
+    'Blender açılıyor...': 'Starting Blender...',
+    'Cycles: kare %d / %d hesaplanıyor... %d sn': 'Cycles: computing frame %d / %d... %d s',
     # --- çoklu simülasyon izi
     "Uyarı: '%s' ve '%s' aynı parçaları sürüyor (%d parça); örtüşen karelerde listede alttaki kazanır.":
         "Warning: '%s' and '%s' drive the same parts (%d parts); where frames overlap, the lower one in the list wins.",

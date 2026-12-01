@@ -79,8 +79,47 @@ def main():
     scene.view_settings.view_transform = "AgX" if cfg.get("tonemap") == "aces" else "Standard"
     scene.view_settings.exposure = math.log2(max(float(cfg.get("exposure", 1.0)), 1e-3))
     print("YBT_INFO: %dx%d | %d örnek | %s | %d malzeme, %d ışık" % (w, h, samples, cy.device, len(bpy.data.materials), len(cfg["lights"])))
+    an = cfg.get("anim")
+    if an:
+        _animate(scene, an)
+        return
     bpy.ops.render.render(write_still=True)
     print("YBT_OK:", out_png)
+
+
+def _animate(scene, an):
+    """Animasyon: her karede hareketli nesnelerin (ve varsa kameranın) matrisini değiştirip render eder.
+
+    an["objs"]: {düğüm adı: [kare başına 4x4]} — holder'a göre yerel (metre, Blender ekseni) katı cisim dönüşümü;
+    nesnenin içe aktarılmış ilk matrisinin SOLUNDAN çarpılır. Kalıcı veri açık: kareler arası BVH ve dokular korunur,
+    yalnız değişen nesnelerin yerleşimi güncellenir."""
+    r = scene.render
+    r.use_persistent_data = True
+    movers = []
+    for name, mats in an.get("objs", {}).items():
+        o = bpy.data.objects.get(name)
+        if o is None:                                    # içe aktarıcı aynı adı ".001" ile değiştirmiş olabilir
+            o = next((x for x in bpy.data.objects if x.type == "MESH" and x.name.split(".")[0] == name), None)
+        if o is None:
+            print("YBT_WARN: hareketli nesne bulunamadı:", name, flush=True)
+            continue
+        movers.append((o, o.matrix_basis.copy(), mats))
+    cams = an.get("cams")
+    paths = an["paths"]
+    print("YBT_INFO: animasyon %d kare, %d hareketli nesne%s" % (len(paths), len(movers), ", kamera hareketli" if cams else ""),
+          flush=True)
+    for i, path in enumerate(paths):
+        if an.get("skip") and an["skip"][i]:
+            print("YBT_FRAME", i, flush=True)
+            continue
+        for o, m0, mats in movers:
+            o.matrix_basis = Matrix(mats[i]) @ m0
+        if cams and cams[i]:
+            _place_camera(scene.camera, cams[i])
+        r.filepath = path
+        bpy.ops.render.render(write_still=True)
+        print("YBT_FRAME", i, flush=True)
+    print("YBT_OK: animasyon", flush=True)
 
 
 def _principled(mat):
@@ -453,10 +492,16 @@ def _world(scene, cfg):
 
 
 def _camera(scene, cfg):
-    c = cfg["camera"]
     cam = bpy.data.cameras.new("cam")
     obj = bpy.data.objects.new("cam", cam)
     scene.collection.objects.link(obj)
+    _place_camera(obj, cfg["camera"])
+    scene.camera = obj
+
+
+def _place_camera(obj, c):
+    """Kamera nesnesini (ve verisini) köprü kamera sözlüğüne göre yerleştirir (animasyonda her kare)."""
+    cam = obj.data
     pos = g2b(c["pos"])
     fwd = g2b(c["fwd"]).normalized()
     up = g2b(c["up"]).normalized()
@@ -472,7 +517,6 @@ def _camera(scene, cfg):
         cam.type = "ORTHO"
         cam.ortho_scale = float(c["size"])
     cam.clip_start, cam.clip_end = 0.05, 400.0
-    scene.camera = obj
 
 
 def _light(scene, L):
