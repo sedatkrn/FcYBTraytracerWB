@@ -697,7 +697,7 @@ class _Manipulator(object):
             return [{"insert": "YBT_EditMaterial", "menuItem": "Std_ViewFitAll"}]
         if recipient == "Tree" and _simulation_selected():
             # Ağaçta bir Assembly simülasyonuna sağ tuş: hareketi sahne editörüne al.
-            return [{"insert": "YBT_AddSimulation", "menuItem": "Std_TreeSelection"}]
+            return [{"insert": "YBT_AddSimulation", "menuItem": "Std_ToggleVisibility"}]
         return []
 
 
