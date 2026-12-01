@@ -314,8 +314,8 @@ def _watch_ctx():
     bağlamınınmış sanıyor ve boyut değişince onları silmeye kalkıyordu: `QOpenGLTexture.destroy()` ölmüş bağlamın
     paylaşım grubuna bakıp FreeCAD'i çökertiyordu (çekirdek dökümü: QOpenGLContext::shareGroup <- areSharing <-
     QOpenGLTexturePrivate::destroy, SoPythonCallBack içinden). Çökmediğinde de eski boyutun AO / yansıma dokusu yeni
-    görünümde okunuyor, kameraya yapışık "hayalet gölge" çıkıyordu. Sinyal bağlam henüz yaşarken gelir; Qt'nin önerdiği
-    gibi bileşen etkinleştirilip kaynaklar bırakılır, yeni bağlamda her şey sıfırdan kurulur.
+    görünümde okunuyor, kameraya yapışık "hayalet gölge" çıkıyordu. Bağlam silinirken kaynaklar unutulur
+    (bkz. `_on_ctx_destroyed`), yeni bağlamda her şey sıfırdan kurulur.
     """
     from PySide6.QtGui import QOpenGLContext
     ctx = QOpenGLContext.currentContext()
@@ -333,45 +333,44 @@ def _watch_ctx():
 
 
 def _on_ctx_destroyed(key):
-    """Bağlam silinmek üzere: AO, gölge, düzlemsel yansıma ve ortak dokuların GL kaynaklarını bırak."""
-    _st.setdefault("gl_ctxs", {}).pop(key, None)
-    w = _gl_widget()
-    if w is not None:
-        try:
-            w.makeCurrent()
-        except Exception:
-            w = None
-    for name in ("ao", "shadow"):
-        mgr = _st.get(name)
-        if mgr is not None:
-            try:
-                mgr.release(None)                         # bağlam zaten etkin
-            except Exception:
-                pass
+    """Bağlam silinmek üzere: GL kaynaklarımız UNUTULUR, silinmez.
+
+    Bu sinyal bağlamın yıkıcısının içinden gelir; F11'de FreeCAD 3B görünümü (View3DInventor) tamamen silip yeniden kurar,
+    yani o an bileşen de yarı silinmiştir. Burada bir bileşeni etkinleştirmek ya da `destroy()` çağırmak FreeCAD'i
+    çökertir (yıkıcıdan istisna -> std::terminate). Kaynakların Python sarmalayıcıları bir "mezarlığa" taşınır: böylece
+    yıkıcıları hiç çalışmaz (ölü bağlamda silme denenmez), GL nesnelerini de bağlamla birlikte sürücü temizler.
+    Sonraki karede her yönetici kendi kaynağını yeni bağlamda sıfırdan kurar. Hiçbir istisna dışarı sızmamalı.
+    """
     try:
-        from . import viewmirror as _vmr
-        _vmr._st["fbo"] = None                            # yalnız ara bellek; yansıma açık kalır, sonraki karede yeniden kurulur
-        _vmr._st["ctx"] = None
-        _vmr._st["size"] = None
-        _vmr._st["vpk"] = None
-    except Exception:
+        _st.setdefault("gl_ctxs", {}).pop(key, None)
+        grave = _st.setdefault("gl_grave", [])
+        ao = _st.get("ao")
+        if ao is not None:
+            grave.append(ao.ctx)
+            ao.ctx = {}                                   # clear() değil: mezarlıktaki sözlük olduğu gibi kalmalı
+            ao._vp = None
+            ao._ok = False
+        sh = _st.get("shadow")
+        if sh is not None:
+            grave.append(sh.ctx)
+            sh.ctx = {}
+        try:
+            from . import viewmirror as _vmr
+            grave.append(_vmr._st.get("fbo"))
+            _vmr._st["fbo"] = None
+            _vmr._st["ctx"] = None
+            _vmr._st["size"] = None
+            _vmr._st["vpk"] = None
+        except Exception:
+            pass
+        raw = _st.get("raw")
+        grave.append(_st.pop("raw_old", None))
+        if raw:
+            grave.append(raw["tex"])
+            raw["tex"] = {}
+            raw["ctx"] = None                             # birimler kalır: dokular yeni bağlamda yeniden yüklenir
+    except BaseException:
         pass
-    raw = _st.get("raw")
-    olds = list(_st.pop("raw_old", []) or [])
-    if raw:
-        olds += list(raw["tex"].values())
-        raw["tex"] = {}
-        raw["ctx"] = None                                 # birimler (units) kalır: dokular yeni bağlamda yeniden yüklenir
-    for t in olds:
-        try:
-            t.destroy()
-        except Exception:
-            pass
-    if w is not None:
-        try:
-            w.doneCurrent()
-        except Exception:
-            pass
 
 
 def _bind_raw():
