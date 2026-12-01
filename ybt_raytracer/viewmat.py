@@ -240,7 +240,28 @@ def _ao_pass(action, amgr):
 def _install_callbacks(gdoc):
     """Her 3B görünümün model kökünün (kamera ve ışıklardan sonra gelen düğüm) başına SoCallback ekler."""
     coin = _coin()
-    for v in gdoc.mdiViewsOfType("Gui::View3DInventor"):
+    views = gdoc.mdiViewsOfType("Gui::View3DInventor")
+    live = []
+    for v in views:
+        try:
+            live.append(v.getSceneGraph())
+        except Exception:
+            pass
+    keep = []
+    for sg, cb in _st["cbs"]:                             # silinmiş görünümün (F11 / Undock) kökü: düğümü bırak
+        if any(sg == x for x in live):
+            keep.append((sg, cb))
+            continue
+        try:
+            i = sg.findChild(cb)
+            if i >= 0:
+                sg.removeChild(i)
+        except Exception:
+            pass
+        _unref(cb)
+        _unref(sg)
+    _st["cbs"] = keep
+    for v in views:
         try:
             sg = v.getSceneGraph()                         # FreeCAD'in model kökü: kamera bunun üstünde, görüş matrisi hazır
         except Exception:
@@ -369,6 +390,8 @@ def _on_ctx_destroyed(key):
             grave.append(raw["tex"])
             raw["tex"] = {}
             raw["ctx"] = None                             # birimler kalır: dokular yeni bağlamda yeniden yüklenir
+        from PySide6 import QtCore
+        QtCore.QTimer.singleShot(150, _ensure_views)      # görünüm yeniden kurulduysa düğümler yeni köke
     except BaseException:
         pass
 
@@ -415,6 +438,50 @@ def _bind_raw():
         f.glActiveTexture(0x84C0 + unit)
         f.glBindTexture(0x0DE1, t.textureId())
     f.glActiveTexture(0x84C0)
+
+
+def _ensure_views():
+    """Etkin belgenin 3B görünümlerinin kökünde geri çağırma düğümümüz var mı; yoksa yeniden kur.
+
+    F11 (Tam ekran) ya da Undock, FreeCAD'de 3B görünümü (View3DInventor) silip YENİDEN kurar; yeni görünümün model
+    kökü de yenidir. Düğümümüz eski kökte kalınca yeni görünümde hiç çalışmıyordu: kameranın ters matrisi, AO, gölge
+    ve yansıma son karede donuyor, gölge "kameraya yapışık" görünüyordu (önizlemeyi kapatıp açmak düzeltiyordu).
+    Önizleme açıkken düzenli olarak ve bağlam silinince hemen çağrılır; kökler değişmediyse maliyeti yok denecek kadar az.
+    """
+    if not _st["on"]:
+        return
+    try:
+        import FreeCADGui as Gui
+        gd = Gui.ActiveDocument
+        if gd is None:
+            return
+        live = []
+        for v in gd.mdiViewsOfType("Gui::View3DInventor"):
+            try:
+                live.append(v.getSceneGraph())
+            except Exception:
+                pass
+        if not live or all(any(s == sg for s, _cb in _st["cbs"]) for sg in live):
+            return
+        _remove_callbacks()                               # eski (silinmiş görünümün) kökleri
+        _install_callbacks(gd)
+        _schedule(30)                                     # yeni görünüm hemen yeniden çizilsin
+    except Exception:
+        pass
+
+
+def _views_timer(on):
+    from PySide6 import QtCore
+    t = _st.get("vtimer")
+    if on:
+        if t is None:
+            t = QtCore.QTimer()
+            t.setInterval(500)
+            t.timeout.connect(_ensure_views)
+            _st["vtimer"] = t
+        t.start()
+    elif t is not None:
+        t.stop()
 
 
 def _remove_callbacks():
@@ -1258,6 +1325,7 @@ def start():
         return
     _st["on"] = True
     _draw_style(True)
+    _views_timer(True)
     if _st["obs"] is None:
         _st["obs"] = _Obs()
         FreeCAD.addDocumentObserver(_st["obs"])
@@ -1270,6 +1338,7 @@ def stop():
     _st["on"] = False
     if was_on:
         _draw_style(False)
+    _views_timer(False)
     if _st["obs"] is not None:
         try:
             FreeCAD.removeDocumentObserver(_st["obs"])
