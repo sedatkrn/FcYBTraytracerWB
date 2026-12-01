@@ -200,6 +200,12 @@ def _gltf_material(scene, key, tex_index=None, white=False, rough=None, normal=N
     alpha = a / 100.0
     metal = float(mat["metal"]) if mat else 0.0
     gloss = float(mat["gloss"]) if mat else 0.28
+    # Yüzeyin "Diffuse" çarpanı (yerleşik motorda yayılı ışığı ölçekler). glTF'te ayrı bir yayılım çarpanı yok: temel
+    # renge uygulanır. Metal payında temel renk yansımanın rengidir, orada çarpılmaz (yansıma kararmasın).
+    dif = min(max(float(mat.get("diffuse", 1.0)) if mat else 1.0, 0.0), 1.0)
+    mtl = min(max(metal, 0.0), 1.0)
+    dk = dif * (1.0 - mtl) + mtl
+    lin = lin * dk
     m = {"name": ("mat%d_%02x%02x%02x" % (mid, r, g, b)),
          "pbrMetallicRoughness": {"baseColorFactor": [float(lin[0]), float(lin[1]), float(lin[2]), float(alpha)],
                                   "metallicFactor": float(min(max(metal, 0.0), 1.0)),
@@ -208,7 +214,7 @@ def _gltf_material(scene, key, tex_index=None, white=False, rough=None, normal=N
     if tex_index is not None:
         m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": int(tex_index), "texCoord": 0}
         if white:                                                   # "normal" karışım: doku yüzey rengini değiştirir
-            m["pbrMetallicRoughness"]["baseColorFactor"][:3] = [1.0, 1.0, 1.0]
+            m["pbrMetallicRoughness"]["baseColorFactor"][:3] = [dk, dk, dk]
     if rough is not None:                                           # rough = (texture indeksi, texCoord)
         m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {"index": int(rough[0]), "texCoord": int(rough[1])}
         m["pbrMetallicRoughness"]["roughnessFactor"] = 1.0
@@ -478,12 +484,19 @@ def build_package(scene, outdir, camera=None, aspect=None, lights=None, width=12
     mode = str(getattr(S, "ENV_MODE", "off"))
     env = dict(top=[float(c) for c in S.BG_TOP], bottom=[float(c) for c in S.BG_BOTTOM],
                ambient=float(S.AMBIENT) * AMB_K, ambient_color=[float(c) for c in S.AMBIENT_COLOR],
+               light=True,
                hdri="", hdri_rot=float(S.ENV_ROT), hdri_energy=float(S.ENV_INTENSITY), show_bg=bool(S.ENV_BACKGROUND))
     if mode == "hdri" and S.ENV_FILE:
         from . import paths as _paths
         hp = _paths.resolve(str(S.ENV_FILE), "hdri")                # yerleşik motorla aynı çözümleme (kayıtlı yol yoksa HDRI klasöründe ara)
         if os.path.isfile(hp):
             env["hdri"] = os.path.abspath(hp)
+            # Yerleşik motorla aynı kural (render.py): HDRI ortam ışığı açıksa ve "sahne ışıkları kalsın" kapalıysa sabit
+            # ortam ışığı sıfırlanır (ışık nesneleri kalır). Köprü bunu bilmiyordu; Cycles HDRI gücünü (1 + 2 x ortam)
+            # ile çarptığından sahne %50'ye varan fazla aydınlanıyordu.
+            env["light"] = bool(getattr(S, "ENV_LIGHT", True))
+            if env["light"] and not bool(getattr(S, "ENV_KEEP_LIGHTS", False)):
+                env["ambient"] = 0.0
         else:
             print("[YBT Godot] HDRI dosyası bulunamadı, düz gökyüzü kullanılacak: %s" % S.ENV_FILE)
     floor = dict(on=bool(S.FLOOR), y=float((lo[1] + float(S.FLOOR_OFFSET) * MM) * k), color=[float(c) for c in S.FLOOR_COLOR],

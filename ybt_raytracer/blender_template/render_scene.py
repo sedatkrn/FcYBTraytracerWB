@@ -474,13 +474,22 @@ def _world(scene, cfg):
         nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
         nt.links.new(tex.outputs["Color"], bg.inputs["Color"])
         last = bg
+        if not e.get("light", True):                           # HDRI ortam ışığı kapalı: yalnız arka plan ve yansımalar
+            lp0 = nt.nodes.new("ShaderNodeLightPath")
+            mx0 = nt.nodes.new("ShaderNodeMixShader")
+            dark = nt.nodes.new("ShaderNodeBackground")
+            dark.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+            nt.links.new(lp0.outputs["Is Diffuse Ray"], mx0.inputs["Fac"])
+            nt.links.new(last.outputs[0], mx0.inputs[1])
+            nt.links.new(dark.outputs["Background"], mx0.inputs[2])
+            last = mx0
         if not e.get("show_bg", True):                         # arka planda düz renk, aydınlatma/yansıma HDRI'den
             lp = nt.nodes.new("ShaderNodeLightPath")
             bg2 = nt.nodes.new("ShaderNodeBackground")
             bg2.inputs["Color"].default_value = flat
             mix = nt.nodes.new("ShaderNodeMixShader")
             nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Fac"])
-            nt.links.new(bg.outputs["Background"], mix.inputs[1])
+            nt.links.new(last.outputs[0], mix.inputs[1])
             nt.links.new(bg2.outputs["Background"], mix.inputs[2])
             last = mix
         nt.links.new(last.outputs[0], out.inputs["Surface"])
