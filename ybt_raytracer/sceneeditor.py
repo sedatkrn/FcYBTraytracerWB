@@ -377,6 +377,18 @@ class SceneEditor(object):
         dlg.show()
 
     # ---- yardımcılar
+    def _conflict_text(self):
+        """Aynı parçayı süren, zamanda örtüşen izler için kısa uyarı (yoksa boş metin)."""
+        try:
+            cf = self.scene.conflicts(self.doc)
+        except Exception:
+            return ""
+        if not cf:
+            return ""
+        a, b, shared = cf[0]
+        return T("Uyarı: '%s' ve '%s' aynı parçaları sürüyor (%d parça); örtüşen karelerde listede alttaki kazanır.") % (
+            a.label(self.doc), b.label(self.doc), len(shared))
+
     def grid_step(self):
         n = self.scene.frames()
         for s in (1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000):
@@ -565,9 +577,11 @@ class SceneEditor(object):
             return
         for o in sel:
             if anim.is_simulation(o):
-                t, err = self.scene.add_simulation(o, self.doc)
+                t, err, warn = self.scene.add_simulation(o, self.doc)
                 if err:
                     self.status(T("Simülasyon eklenemedi: ") + err)
+                elif warn:
+                    self.status(T("Uyarı: ") + warn)
             else:
                 t = self.scene.add_keys(o)
                 t.set_key(self.doc, self.frame)           # ilk anahtar: şu anki yerleşim
@@ -578,7 +592,8 @@ class SceneEditor(object):
 
     def add_simulation(self, sim):
         """Dışarıdan (sağ tuş menüsü) çağrılır."""
-        t, err = self.scene.add_simulation(sim, self.doc)
+        t, err, warn = self.scene.add_simulation(sim, self.doc)
+        self.scene.remember(self.doc)
         self.sp_end.blockSignals(True)
         self.sp_end.setValue(self.scene.end)
         self.sp_end.blockSignals(False)
@@ -591,7 +606,13 @@ class SceneEditor(object):
         if err:
             self.status(T("Simülasyon eklenemedi: ") + err)
         else:
-            self.status(T("'%s' eklendi: %d kare, %d FPS.") % (sim.Label, t.n_sim, self.scene.fps))
+            msg = T("'%s' eklendi: %d kare, %d FPS.") % (sim.Label, t.n_sim, self.scene.fps)
+            extra = self._conflict_text()
+            if warn:
+                msg += "  " + T("Uyarı: ") + warn
+            if extra:
+                msg += "  " + extra
+            self.status(msg)
         self.dlg.raise_()
         self.dlg.activateWindow()
 
@@ -715,6 +736,9 @@ def _make_filter(QtCore, editor):
                     if near is not None:
                         editor._drag = ("key", track, near)
                         return True
+                    if track.kind == anim.SIM and track.start <= frame <= track.end(editor.doc):
+                        editor._drag = ("bar", track, frame - track.start)    # çubuğu tutulan noktadan kaydır
+                        return True
                 editor.goto(frame)
                 editor._drag = ("scrub", None, 0)
                 return True
@@ -722,6 +746,13 @@ def _make_filter(QtCore, editor):
                 mode, track, ref = editor._drag
                 if mode == "scrub":
                     editor.goto(frame)
+                elif mode == "bar":
+                    ns = max(0, int(frame) - int(ref))
+                    if ns != track.start:
+                        track.start = ns
+                        editor.scene.end = max(editor.scene.end, track.end(editor.doc))
+                        editor.tree.viewport().update()
+                        editor.ruler.update()
                 elif mode == "key" and frame != ref:
                     local_old, local_new = ref - track.start, frame - track.start
                     if local_new not in track.keys:
@@ -730,9 +761,16 @@ def _make_filter(QtCore, editor):
                         editor.tree.viewport().update()
                 return True
             if t == QtCore.QEvent.MouseButtonRelease and editor._drag:
-                if editor._drag[0] == "key":
+                if editor._drag[0] in ("key", "bar"):
+                    if editor._drag[0] == "bar":
+                        editor.sp_end.blockSignals(True)
+                        editor.sp_end.setValue(editor.scene.end)
+                        editor.sp_end.blockSignals(False)
                     editor.save()
                     editor.goto(editor.frame)
+                    cf = editor._conflict_text()
+                    if cf:
+                        editor.status(cf)
                 editor._drag = None
                 return True
             return False

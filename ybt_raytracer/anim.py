@@ -5,8 +5,11 @@
 
   sim   FreeCAD'in kendi Assembly simülasyonu. Ağaçtaki bir `Simulation` nesnesine sağ tuş >
         "YBT sahnesine ekle" ile gelir. Montajın çözümü FreeCAD'de üretilir
-        (`Assembly.generateSimulation` -> `numberOfFrames` -> `updateForFrame`), biz yalnız
-        kareyi söyleriz; eklemler, kısıtlar ve çarpışmayan çözüm FreeCAD'in işi.
+        (`Assembly.generateSimulation` -> `numberOfFrames` -> `updateForFrame`); eklemler,
+        kısıtlar ve çarpışmayan çözüm FreeCAD'in işi. Çözüm MONTAJ nesnesinde durduğu için
+        kareler iz eklenirken bir kez PİŞİRİLİR, yani parça yerleşimi olarak saklanır: böylece
+        aynı montajdan birden çok simülasyon yan yana durabilir ve oynatmada çözücü çalışmaz.
+        Bir sahnede istenen sayıda sim izi olabilir; her izin kendi başlangıç karesi vardır.
 
   keys  Anahtar kare izi. Bir nesnenin (gövde, kamera, ışık... Placement'ı olan her şey)
         belirli karelerdeki YERLEŞİMİ saklanır; aradaki karelerde konum doğrusal, dönüş
@@ -80,6 +83,33 @@ def _placement(data):
     return FreeCAD.Placement(FreeCAD.Vector(x, y, z), FreeCAD.Rotation(q[0], q[1], q[2], q[3]))
 
 
+def _asm_parts(asm):
+    """Montajın yerleşimi sürülebilen çocukları. Gerçekten kımıldayanlar pişirmede süzülür."""
+    out = []
+    try:
+        for o in asm.Group:
+            try:
+                if hasattr(o, "Placement") and o.Placement is not None:
+                    out.append(o)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return out
+
+
+def _write_back(doc, placements):
+    """{nesne adı: yerleşim verisi} sözlüğünü belgeye yazar."""
+    for name, data in placements.items():
+        o = _obj(doc, name)
+        if o is None:
+            continue
+        try:
+            o.Placement = _placement(data)
+        except Exception:
+            pass
+
+
 def _smooth(t):
     """Yumuşak giriş/çıkış (smoothstep): anahtar karelerde hız sıfır."""
     return t * t * (3.0 - 2.0 * t)
@@ -97,6 +127,9 @@ class Track(object):
         self.keys = {}                                    # keys izi: {kare: placement verisi}
         self.smooth = True
         self.n_sim = 0                                    # sim izi: üretilmiş kare sayısı (oturumluk)
+        self.baked = None                                 # sim izi: {parça adı: kare başına yerleşim} (oturumluk)
+        self.orig = {}                                    # sim izi: parçaların simülasyondan önceki yerleşimi
+        self.asm_name = ""                                # sim izi: montaj nesnesinin adı
         self._prepared = False
         if data:
             self.keys = {int(k): v for k, v in (data.get("keys") or {}).items()}
@@ -150,13 +183,64 @@ class Track(object):
         asm = assembly_of(sim)
         if asm is None:
             return "simülasyonun montajı bulunamadı"
+        parts = _asm_parts(asm)
+        orig = {}
+        for o in parts:                                   # çözücü dokunmadan önceki yerleşimler
+            try:
+                orig[o.Name] = _placement_list(o.Placement)
+            except Exception:
+                pass
         try:
             asm.generateSimulation(sim)
             self.n_sim = int(asm.numberOfFrames())
         except Exception as ex:
+            _write_back(doc, orig)
+            return str(ex)
+        self.asm_name = asm.Name
+        try:
+            self._bake(doc, asm, parts, orig)
+        except Exception as ex:
+            _write_back(doc, orig)
             return str(ex)
         self._prepared = True
         return None
+
+    def _bake(self, doc, asm, parts, orig):
+        """Simülasyonun karelerini parça yerleşimi olarak saklar.
+
+        Çözüm SİMÜLASYON nesnesinde değil MONTAJ nesnesinde durur: aynı montaj için ikinci bir
+        simülasyon üretilince birincinin çözümü silinir, dolayısıyla iki sim izi canlı çözücüyle
+        birlikte oynatılamaz. Kareler burada bir kez pişirilir, uygulamada yalnız yerleşim
+        yazılır: aynı montajdan birden çok simülasyon yan yana durabilir, kare başına çözücü
+        maliyeti (~3 ms) kalkar ve parçalar editör kapanırken özgün yerine dönebilir.
+        """
+        self.baked, self.orig = None, {}
+        if not parts or self.n_sim <= 0:
+            _write_back(doc, orig)
+            return
+        frames = []
+        for f in range(self.n_sim):
+            asm.updateForFrame(f)
+            row = {}
+            for o in parts:
+                try:
+                    row[o.Name] = _placement_list(o.Placement)
+                except Exception:
+                    pass
+            frames.append(row)
+        _write_back(doc, orig)                            # pişirme bitti: parçalar özgün yerine
+        first = frames[0]
+        moving = [n for n in first if any(fr.get(n) != first[n] for fr in frames[1:])]
+        if not moving:
+            return
+        self.baked = {n: [fr.get(n, first[n]) for fr in frames] for n in moving}
+        self.orig = {n: orig[n] for n in moving if n in orig}
+
+    def driven_names(self):
+        """İzin yerleşimini değiştirdiği nesnelerin adları (çatışma denetimi için)."""
+        if self.kind == SIM:
+            return list(self.baked or {})
+        return [self.obj_name] if self.keys else []
 
     # ---- uygulama
     def apply(self, doc, frame):
@@ -164,12 +248,23 @@ class Track(object):
         if not self.enabled:
             return
         if self.kind == SIM:
-            sim = self.object(doc)
-            asm = assembly_of(sim)
-            if asm is None or self.n_sim <= 0:
+            if self.n_sim <= 0:
                 return
             f = int(frame) - self.start
             f = 0 if f < 0 else (self.n_sim - 1 if f > self.n_sim - 1 else f)
+            if self.baked:                                # pişmiş kareler: çözücüye dokunulmaz
+                for name, seq in self.baked.items():
+                    o = _obj(doc, name)
+                    if o is None:
+                        continue
+                    try:
+                        o.Placement = _placement(seq[f])
+                    except Exception:
+                        pass
+                return
+            asm = assembly_of(self.object(doc))            # pişmediyse (tek iz) eski yol
+            if asm is None:
+                return
             try:
                 asm.updateForFrame(f)
             except Exception:
@@ -289,19 +384,32 @@ class Scene(object):
         return None
 
     def add_simulation(self, sim, doc=None):
-        """Simulation nesnesini iz olarak ekler (zaten varsa onu döndürür). Döner: (iz, hata)."""
+        """Simulation nesnesini iz olarak ekler (zaten varsa onu yeniden üretir).
+
+        Bir sahnede birden çok sim izi olabilir, aynı montajın değişik simülasyonları da.
+        Döner: (iz, hata, uyarı).
+        """
+        others = [t for t in self.tracks if t.kind == SIM and t.obj_name != sim.Name]
         t = self.find(SIM, sim.Name)
         if t is None:
             t = Track(SIM, sim.Name, start=self.start)
             self.tracks.append(t)
         err = t.prepare(doc if doc is not None else sim.Document, force=True)
+        warn = None
         if err is None and t.n_sim > 1:                   # sahne izi kapsayacak kadar uzasın
             self.end = max(self.end, t.start + t.n_sim - 1)
-            try:                                          # simülasyonun kendi FPS'i varsa onu al
-                self.fps = int(sim.jFramesPerSecond) or self.fps
+            fps = 0
+            try:
+                fps = int(sim.jFramesPerSecond)
             except Exception:
-                pass
-        return t, err
+                fps = 0
+            if fps:
+                if not others:                            # ilk simülasyon sahnenin FPS'ini belirler
+                    self.fps = fps
+                elif fps != self.fps:                     # sonrakiler sahne FPS'ini değiştirmez
+                    warn = ("'%s' %d FPS ile üretilmiş, sahne %d FPS'te kalıyor: bu iz %.2fx hızda oynar."
+                            % (sim.Label, fps, self.fps, float(self.fps) / float(fps)))
+        return t, err, warn
 
     def add_keys(self, obj):
         """Nesne için anahtar kare izi (zaten varsa onu döndürür)."""
@@ -317,9 +425,19 @@ class Scene(object):
 
     # ---- özgün durum
     def remember(self, doc):
-        """İzlerin dokunacağı nesnelerin özgün yerleşimini saklar (editör açılırken)."""
+        """İzlerin dokunacağı nesnelerin özgün yerleşimini saklar (editör açılırken).
+
+        Sim izleri için bu, simülasyon üretilmeden önce pişirmede saklanan yerleşimdir:
+        montaj parçaları da editör kapanınca yerine döner.
+        """
         for t in self.tracks:
-            if t.kind != KEYS:
+            if t.kind == SIM:
+                for name, data in (t.orig or {}).items():
+                    if name not in self._saved:
+                        try:
+                            self._saved[name] = _placement(data)
+                        except Exception:
+                            pass
                 continue
             o = t.object(doc)
             if o is not None and t.obj_name not in self._saved:
@@ -341,8 +459,7 @@ class Scene(object):
 
     # ---- uygulama
     def prepare(self, doc):
-        """Tüm izleri hazırlar (sim izleri FreeCAD'de üretilir). Döner: hata metinleri listesi."""
-        self.remember(doc)
+        """Tüm izleri hazırlar (sim izleri FreeCAD'de üretilip pişirilir). Döner: hata listesi."""
         errs = []
         for t in self.tracks:
             if not t.enabled:
@@ -350,7 +467,25 @@ class Scene(object):
             err = t.prepare(doc)
             if err:
                 errs.append("%s: %s" % (t.label(doc), err))
+        self.remember(doc)                                # sim izleri pişince sürdükleri parçalar bilinir
         return errs
+
+    def conflicts(self, doc):
+        """Aynı nesneyi örtüşen karelerde süren iz çiftleri: (a, b, nesne adları).
+
+        Çatışma hata değil: uygulama sırası listedeki sıradır, sonraki iz kazanır. Yalnız
+        kullanıcı farkında olsun diye bildirilir (ör. aynı montajın iki simülasyonu).
+        """
+        out = []
+        ts = [t for t in self.tracks if t.enabled]
+        for i, a in enumerate(ts):
+            for b in ts[i + 1:]:
+                if a.start > b.end(doc) or b.start > a.end(doc):
+                    continue                              # zaman aralıkları ayrık
+                shared = sorted(set(a.driven_names()) & set(b.driven_names()))
+                if shared:
+                    out.append((a, b, shared))
+        return out
 
     def apply(self, doc, frame):
         """Bütün etkin izleri bu kareye uygular. Önce sim (montajı çözer), sonra anahtar kareler

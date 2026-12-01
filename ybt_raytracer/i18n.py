@@ -1140,6 +1140,9 @@ EN = {
     'Sonraki anahtar kare': 'Next keyframe',
     'Anahtar kare yok.': 'There are no keyframes.',
     'İptal': 'Cancel',
+    # --- çoklu simülasyon izi
+    "Uyarı: '%s' ve '%s' aynı parçaları sürüyor (%d parça); örtüşen karelerde listede alttaki kazanır.":
+        "Warning: '%s' and '%s' drive the same parts (%d parts); where frames overlap, the lower one in the list wins.",
     # --- eskiden eksik kalan yüzey ipuçları
     'Yüzeyde ince, keskin yansıtan şeffaf katman (araba boyası, lake). Yerleşik motorda ve Cycles/Godot köprüsünde görünür':
         'A thin, sharply reflecting transparent layer on the surface (car paint, lacquer). Visible in the built-in engine and in the Cycles/Godot bridge',
