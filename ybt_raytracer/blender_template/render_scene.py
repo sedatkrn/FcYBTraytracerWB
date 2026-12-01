@@ -148,21 +148,50 @@ def _materials(cfg):
             g = glass[key]
             nt = mat.node_tree
             out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+            tr = float(g["transp"])
+            if tr < 0.0:                                        # malzemesiz saydam nesne: saydamlık glTF alfasından
+                tr = 1.0 - float(pb.inputs["Alpha"].default_value)
+                if tr < 0.05:
+                    tr = 0.0
             for lk in list(pb.inputs["Alpha"].links):
                 nt.links.remove(lk)
             pb.inputs["Alpha"].default_value = 1.0
-            pb.inputs["Transmission Weight"].default_value = min(max(float(g["transp"]), 0.0), 1.0)
-            pb.inputs["IOR"].default_value = max(float(g.get("ior", 1.45)), 1.0)
+            pb.inputs["Transmission Weight"].default_value = min(max(tr, 0.0), 1.0)
+            ior = max(float(g.get("ior", 1.45)), 1.0)
+            pb.inputs["IOR"].default_value = ior
+            if ior <= 1.0005 and float(g.get("refl", 0.0)) > 0.0 and "Coat Weight" in pb.inputs:
+                # IOR 1: yerleşik motorda kırılmayan ince cam, yine de 'refl' kadar (Fresnel'li) yansır. Cycles'ta IOR 1
+                # yansımayı da sıfırlar (cam görünmez olurdu): yansıma ince bir vernik katmanıyla verilir.
+                pb.inputs["Coat Weight"].default_value = min(float(g["refl"]), 1.0)
+                pb.inputs["Coat IOR"].default_value = 1.5
+                pb.inputs["Coat Roughness"].default_value = 0.03
             if out is not None:
                 nt.links.new(pb.outputs["BSDF"], out.inputs["Surface"])
         if key in spec and key not in glass and "Specular IOR Level" in pb.inputs:
             pb.inputs["Specular IOR Level"].default_value = spec[key]      # yerleşik motorun 'spec' değeri (Blender varsayılanı 0.5)
         ex = mat.get("ybt")
+        rsock = None
         if ex:
             try:
-                _chan_maps(mat, pb, ex, key, uvnames.get(mat.name), cfg, os.path.dirname(os.path.abspath(sys.argv[sys.argv.index("--") + 2])))
+                rsock = _chan_maps(mat, pb, ex, key, uvnames.get(mat.name), cfg, os.path.dirname(os.path.abspath(sys.argv[sys.argv.index("--") + 2])))
             except Exception as e:
                 print("YBT_WARN: gri kanal haritası uygulanamadı (%s): %s" % (mat.name, e))
+        lum = float(cfg.get("mat_lum", {}).get(key, 0.0))
+        if lum > 0.0 and pb.inputs["Base Color"].is_linked and not pb.inputs["Emission Strength"].is_linked:
+            nt_ = mat.node_tree                                 # dokulu yüzey: kendi ışığı doku renginde
+            nt_.links.new(pb.inputs["Base Color"].links[0].from_socket, pb.inputs["Emission Color"])
+            pb.inputs["Emission Strength"].default_value = 1.5 * lum
+        elif lum > 0.0 and not pb.inputs["Emission Strength"].is_linked and not pb.inputs["Emission Color"].is_linked:
+            # yerleşik motor: kendi ışığı = lum x yüzey rengi x 1,5 (render.py). glTF emissiveFactor 1'de kırpılır ve
+            # gücü 1'dir; renk malzeme adındaki sRGB değerden alınır, güç burada verilir.
+            try:
+                hx = mat.name.split("_")[1][:6]
+                rgb = [int(hx[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+                rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+                pb.inputs["Emission Color"].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+                pb.inputs["Emission Strength"].default_value = 1.5 * lum
+            except Exception:
+                pass
         if key in coat and "Coat Weight" in pb.inputs:
             pb.inputs["Coat Weight"].default_value = min(max(coat[key], 0.0), 1.0)
             pb.inputs["Coat Roughness"].default_value = 0.03
@@ -177,11 +206,64 @@ def _materials(cfg):
                 _stochastic(mat, pb, uvnames.get(mat.name))
             except Exception as e:
                 print("YBT_WARN: stokastik döşeme uygulanamadı (%s): %s" % (mat.name, e))
-        if key in glass:
-            pass
-        elif key in refl and not pb.inputs["Metallic"].is_linked:
-            # Godot köprüsüyle aynı eşleme: yansıtıcılık ~ metalik = max(metal, refl)
-            pb.inputs["Metallic"].default_value = max(pb.inputs["Metallic"].default_value, float(refl[key]))
+        if key not in glass and (rsock is not None or float(refl.get(key, 0.0)) > 0.0):
+            _refl_layer(mat, pb, rsock if rsock is not None else float(refl[key]))
+
+
+def _refl_layer(mat, pb, f0):
+    """Yerleşik motorun ayna yansıması: renksiz, Fresnel'li (Schlick, F0 = malzemenin 'refl' değeri, en çok 0,95).
+
+    yüzey = (1 - F) x yüzey + F x yansıma ;  F = F0 + (1 - F0) (1 - cos)^5      (render.py, r_op / R)
+    Eskiden 'refl' Metallic'e yazılıyordu (metalik = max(metal, refl)): metal yansıması YÜZEY RENGİNE boyanır, koyu
+    ahşap zeminde ya da mavi kürede yansıma koyulaşıp kayboluyordu. Burada yüzeyin üstüne renksiz bir Glossy katmanı
+    Fresnel oranıyla karıştırılır; pürüzlülük yüzeyinkiyle aynı. Metallic yalnız 'metal'den gelir."""
+    nt = mat.node_tree
+    out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+    if out is None or not out.inputs["Surface"].is_linked:
+        return
+    surf = out.inputs["Surface"].links[0].from_socket
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.5
+    p5 = nt.nodes.new("ShaderNodeMath")
+    p5.operation = "POWER"
+    nt.links.new(lw.outputs["Facing"], p5.inputs[0])              # Facing = 1 - |N.I| ~ (1 - cos)
+    p5.inputs[1].default_value = 5.0
+    if isinstance(f0, (int, float)):
+        f0v = nt.nodes.new("ShaderNodeValue")
+        f0v.outputs[0].default_value = min(max(float(f0), 0.0), 0.95)
+        f0s = f0v.outputs[0]
+    else:
+        f0s = f0
+    om = nt.nodes.new("ShaderNodeMath")
+    om.operation = "SUBTRACT"
+    om.inputs[0].default_value = 1.0
+    nt.links.new(f0s, om.inputs[1])
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    nt.links.new(om.outputs[0], mul.inputs[0])
+    nt.links.new(p5.outputs[0], mul.inputs[1])
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation = "ADD"
+    add.use_clamp = True
+    nt.links.new(f0s, add.inputs[0])
+    nt.links.new(mul.outputs[0], add.inputs[1])
+    cl = nt.nodes.new("ShaderNodeMath")
+    cl.operation = "MINIMUM"
+    nt.links.new(add.outputs[0], cl.inputs[0])
+    cl.inputs[1].default_value = 0.95
+    gl = nt.nodes.new("ShaderNodeBsdfGlossy")
+    gl.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    if pb.inputs["Roughness"].is_linked:
+        nt.links.new(pb.inputs["Roughness"].links[0].from_socket, gl.inputs["Roughness"])
+    else:
+        gl.inputs["Roughness"].default_value = pb.inputs["Roughness"].default_value
+    if pb.inputs["Normal"].is_linked:                              # kabartma yansımaya da yansısın
+        nt.links.new(pb.inputs["Normal"].links[0].from_socket, gl.inputs["Normal"])
+    mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(cl.outputs[0], mx.inputs["Fac"])
+    nt.links.new(surf, mx.inputs[1])
+    nt.links.new(gl.outputs["BSDF"], mx.inputs[2])
+    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
 
 
 def _srgb_mean(img):
@@ -336,6 +418,7 @@ def _uv_names():
 def _chan_maps(mat, pb, ex, key, names, cfg, gdir):
     """Gri kanal haritaları (spec, refl, lum): PNG'yi malzemenin kendi UV kümesiyle okuyup Principled girdisine bağlar."""
     nt = mat.node_tree
+    refl_sock = [None]
     for kind in ("spec", "refl", "lum"):
         e = ex.get(kind)
         if not e or not names or int(e["uv"]) >= len(names):
@@ -367,11 +450,7 @@ def _chan_maps(mat, pb, ex, key, names, cfg, gdir):
         if kind == "spec":
             nt.links.new(val, pb.inputs["Specular IOR Level"])
         elif kind == "refl":
-            mx = nt.nodes.new("ShaderNodeMath")
-            mx.operation = "MAXIMUM"
-            mx.inputs[1].default_value = float(pb.inputs["Metallic"].default_value)
-            nt.links.new(val, mx.inputs[0])
-            nt.links.new(mx.outputs["Value"], pb.inputs["Metallic"])
+            refl_sock[0] = val                                  # yansıma katmanı (_refl_layer) bu değeri kullanır
         else:
             bc = pb.inputs["Base Color"]
             if bc.is_linked:
@@ -383,6 +462,7 @@ def _chan_maps(mat, pb, ex, key, names, cfg, gdir):
             sc.inputs[1].default_value = 1.5
             nt.links.new(val, sc.inputs[0])
             nt.links.new(sc.outputs["Value"], pb.inputs["Emission Strength"])
+    return refl_sock[0]
 
 
 def _absorb(mat, pb, k):

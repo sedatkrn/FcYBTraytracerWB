@@ -205,6 +205,7 @@ def _gltf_material(scene, key, tex_index=None, white=False, rough=None, normal=N
     dif = min(max(float(mat.get("diffuse", 1.0)) if mat else 1.0, 0.0), 1.0)
     mtl = min(max(metal, 0.0), 1.0)
     dk = dif * (1.0 - mtl) + mtl
+    lin_raw = lin
     lin = lin * dk
     m = {"name": ("mat%d_%02x%02x%02x" % (mid, r, g, b)),
          "pbrMetallicRoughness": {"baseColorFactor": [float(lin[0]), float(lin[1]), float(lin[2]), float(alpha)],
@@ -226,7 +227,9 @@ def _gltf_material(scene, key, tex_index=None, white=False, rough=None, normal=N
         m["alphaMode"] = "BLEND"
     lum = float(mat["lum"]) if mat else 0.0
     if lum > 0.0:
-        m["emissiveFactor"] = [float(min(1.0, lin[0] * lum)), float(min(1.0, lin[1] * lum)), float(min(1.0, lin[2] * lum))]
+        # kendi ışığı yüzey RENGİNDEN gelir, Diffuse çarpanından bağımsız (yerleşik motor: lum x albedo_raw)
+        m["emissiveFactor"] = [float(min(1.0, lin_raw[0] * lum)), float(min(1.0, lin_raw[1] * lum)),
+                               float(min(1.0, lin_raw[2] * lum))]
     return m
 
 

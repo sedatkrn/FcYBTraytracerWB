@@ -40,7 +40,14 @@ def build_package(scene, outdir, **kw):
     glass = {}
     for i, m in enumerate(scene.mtable):
         if m and float(m.get("transp", 0.0)) > 0.05:
-            glass[str(i + 1)] = dict(transp=float(m["transp"]), ior=float(m.get("ior", 1.45)))
+            glass[str(i + 1)] = dict(transp=float(m["transp"]), ior=float(m.get("ior", 1.45)),
+                                     refl=float(m.get("refl", 0.0)) if bool(getattr(S, "REFLECTIONS", True)) else 0.0)
+    try:                                                       # YBT malzemesi atanmamış ama FreeCAD'de saydam nesneler:
+        import numpy as _np                                    # yerleşik motor bunları genel IOR ile kırar (render.py ior_tab[0])
+        if bool(getattr(S, "GLASS", True)) and bool(((_np.asarray(scene.mid) == 0) & (_np.asarray(scene.alpha) < 0.95)).any()):
+            glass["0"] = dict(transp=-1.0, ior=float(S.IOR) if bool(getattr(S, "REFRACTION", True)) else 1.0, refl=0.0)
+    except Exception:
+        pass
     for i, m in enumerate(scene.mtable):
         if m and str(i + 1) in glass:
             glass[str(i + 1)]["absorb"] = float(m.get("absorb", 0.0))
