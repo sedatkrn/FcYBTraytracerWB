@@ -1,6 +1,11 @@
 # Değişiklik geçmişi / Changelog
 
 ```
+v1.8.2 (2026-12-03):
+
+- **Düzeltme: Taşı/Döndür araç ucu panelinde (sol altta beliren "Camera" vb. X/Y/Z kutusu) rakamlar görünmüyordu.** Panelin kendi QSS'i `QDoubleSpinBox` için dikey dolguyu sıfırlıyordu (`padding: 0 2px`) ama bir asgari yükseklik vermiyordu; kullanıcının genel LightWave temasının `padding: 2px` kuralı yerini bu daha özgül kuralın alması, kutuyu metnin sığamayacağı kadar inceltiyordu (daha önce aynı sınıf hatayı diyalog kutularında da yaşamıştık; oradaki düzeltme `theme.py`'deki `min-height: 20px` kuralıydı, bu tek-dosya taşınabilir panelde hiç yoktu). `min-height: 20px` eklendi.
+- **Video Al (Blender Cycles): hareket çıkarma kareleri çok yavaş hazırlıyordu.** `collect_motion` her karede yalnız nesnelerin dünya yerleşimindeki FARKA bakıyor, ama kareyi almak için TAM `prepare_scene`'i (tüm sahneyi üçgenleme önbelleğinden dünya koordinatına taşıyıp ön hesapları da çalıştırarak) çağırıyordu — 92 nesne / 138 bin üçgenlik bir sahnede ölçülen kare başına ~0,3 sn'nin neredeyse tamamı bu gereksiz işti. Yeni `freecad_scene.collect_placements()` aynı ağaç gezintisi ve dahil etme/görünmezlik kuralını kullanıp yalnız (ad, dünya yerleşimi) çiftlerini döndürüyor; üçgenleme-önbellek uygulaması ve ön hesap tamamen atlanıyor. Ölçüm (aynı sahne): kare başına ~0,32 sn -> ~0,10 sn (yaklaşık 3,2 kat), ad listesi ve yerleşim matrisleri TAM `prepare_scene` ile bit bit aynı (doğrulandı). Nesne listesi değiştiyse (görünürlük vb.) hâlâ hata veriliyor; yerleşimi okunamayan bir durumda (olmamalı) eski tam-sahne + Kabsch yoluna düşülür.
+
 v1.8.1 (2026-12-03):
 
 - **Düzeltme: Video Al'da ışın izleyici (ve Cycles dışındaki) motorlar kamerayı takip etmiyordu.** Kamera, "Video Al" penceresi açılırken (ya da render başlamadan önce) TEK SEFERLİK okunuyor, sonra bütün karelerde aynı sabit kadraj kullanılıyordu; kameraya anahtar kare konsa ve `scene.apply(doc, f)` kamera nesnesinin Placement'ını her karede güncellese bile, render'a geçen kamera hiç yenilenmiyordu. Artık her döngü (ekran yakalama, GLSL "Görünüm" motoru, ışın izleyici) karede izleri uyguladıktan sonra etkin YBT kamerasının o anki yerleşimini yeniden okuyor (`animated_camera` / `cameraobj.render_camera`); kameranın kendi anahtar kare izi yoksa davranış değişmiyor.

@@ -162,24 +162,32 @@ def collect_motion(doc, anim_scene, base, tess_cache, frames, camera_fn=None, bu
     busy(i, n) False dönerse None döner (iptal).
     """
     import numpy as np
-    from . import api
+    from . import api, freecad_scene as _fs
     c0 = np.asarray(base.center, dtype=np.float64)
     tol = 1e-6 * float(base.diag)
-    pts0 = {oid: _obj_points(base, oid) for oid in range(len(base.onames))}
-    mats = {oid: [] for oid in pts0}
+    base_onames = list(base.onames)
+    pl0 = getattr(base, "obj_pl", None)
+    # pl0 var -> karede yalnız yerleşim lazım, HAFİF toplama yeter (üçgenleme/ön hesap atlanır: ~3-5 kat hızlı).
+    # pl0 yoksa (olmamalı, ama güvenlik için) eski yol: tam sahne + köşelerden Kabsch.
+    pts0 = {} if pl0 is not None else {oid: _obj_points(base, oid) for oid in range(len(base_onames))}
+    mats = {oid: [] for oid in range(len(base_onames))}
     moved = set()
     cams, cam_moves = [], False
     for i, f in enumerate(frames):
         if busy is not None and busy(i, len(frames)) is False:
             return None
         anim_scene.apply(doc, f)
-        cur = api.prepare_scene(doc, tess_cache=tess_cache)
-        if list(cur.onames) != list(base.onames):
+        if pl0 is not None:
+            cur_onames, plf = _fs.collect_placements(doc)
+        else:
+            cur = api.prepare_scene(doc, tess_cache=tess_cache)
+            cur_onames, plf = list(cur.onames), None
+        if list(cur_onames) != base_onames:
             raise RuntimeError("Kare %d: sahnedeki nesneler değişti (görünürlük?); Cycles animasyonu nesne listesi "
                                "sabit kalmalı." % f)
-        pl0, plf = getattr(base, "obj_pl", None), getattr(cur, "obj_pl", None)
-        for oid, A in pts0.items():
-            if pl0 is not None and plf is not None:
+        for oid in range(len(base_onames)):
+            A = pts0.get(oid)
+            if pl0 is not None:
                 D = plf[oid] @ np.linalg.inv(pl0[oid])
                 if float(np.abs(D - np.eye(4)).max()) <= 1e-9:
                     mats[oid].append(None)

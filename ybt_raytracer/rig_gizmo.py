@@ -893,7 +893,7 @@ QFrame#rigPanel { background: rgba(18,18,26,225); border: 2px solid #f59e0b; bor
 QLabel { background: transparent; border: none; }
 QLabel#rigTitle { color: #fbbf24; font-weight: bold; }
 QDoubleSpinBox { background: transparent; color: #facc15; border: none; border-bottom: 1px solid rgba(250,204,21,90);
-                 padding: 0 2px; min-width: 0; selection-background-color: #f59e0b; selection-color: #0c0d12; }
+                 padding: 0 2px; min-width: 0; min-height: 20px; selection-background-color: #f59e0b; selection-color: #0c0d12; }
 QDoubleSpinBox:focus { border-bottom: 1px solid #facc15; background: rgba(250,204,21,25); }
 """
 

@@ -503,6 +503,38 @@ def _offscreen_filter(items, cam, aspect, margin):
     return keep, dropped
 
 
+def collect_placements(doc):
+    """HAFİF toplama: yalnız (nesne adı, dünya yerleşimi) çiftleri; tessellation / renk / ön hesap YOK.
+
+    `collect_scene` ile AYNI gezinti ve dahil etme/görünmezlik kuralını kullanır (ad listesi birebir eşleşsin
+    diye) ama üçgenlemeyi (önbellekten bile olsa her üçgene matris uygulamak) ve Scene ön hesabını atlar.
+    Cycles köprüsünün hareket çıkarması (`cycles_bridge.collect_motion`) her karede yalnız yerleşim farkına
+    bakıyor, üçgenlere değil; tam `prepare_scene` çağırmak -- bir 92 nesne / 138 bin üçgenlik sahnede ölçülen --
+    kare başına ~0,3-0,5 sn'nin neredeyse tamamını (üçgenleme-önbellek uygulaması + ön hesap) boşa harcıyordu.
+    Döner: (ad listesi, (n, 4, 4) dünya yerleşimi dizisi)."""
+    def nostatus(*a, **k):
+        pass
+    items = _gather(doc, lambda s: None, nostatus)
+    items = [it for it in items if _mats.included(it[0])]
+    mlib = _mats.library()
+    onames, opls = [], []
+    for (o, tgt, shp, sub) in items:
+        abase, ad = _display_opacity(o, tgt, len(shp.Faces))
+        mname = _mats.assigned(o) or _mats.assigned(tgt)
+        mat = _mats.get(mname, mlib) if mname else None
+        if mat is not None:
+            abase, ad = 1.0 - mat["transp"], None
+        if (ad is None and abase <= S.INVISIBLE_ALPHA) or (ad is not None and max(ad) <= S.INVISIBLE_ALPHA):
+            continue                                      # collect_scene'deki "invisible" atlamasıyla aynı kural
+        onames.append(o.Name)
+        try:
+            opls.append(_matrix4(shp.Placement))
+        except Exception:
+            opls.append(np.eye(4))
+    pl = np.array(opls, dtype=np.float64) if opls else np.zeros((0, 4, 4))
+    return onames, pl
+
+
 def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=None):
     """Görünür nesneleri üçgenlere çevirir. Döner: Scene, nesne sayısı.
     tess_cache: boş sözlük verilirse üçgenleme nesne başına yerel çerçevede saklanır ve sonraki çağrılarda yeniden
