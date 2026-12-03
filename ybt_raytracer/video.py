@@ -58,6 +58,24 @@ def _even(n):
     return n - (n % 2)
 
 
+def animated_camera(doc, scene):
+    """Etkin YBT kamerası ve onu süren etkin bir anahtar kare izi varsa kamera nesnesi, yoksa None.
+
+    Video döngüleri kadrajı eskiden yalnız başta bir kez alıyordu: kameraya anahtar kare konsa da kareler sabit
+    kadrajla çıkıyordu. Döngüler her karede izleri uyguladıktan sonra kamerayı bu nesneden yeniden okur."""
+    try:
+        from . import cameraobj, anim
+        co = cameraobj.active_camera(doc)
+        if co is None:
+            return None
+        for t in scene.tracks:
+            if t.enabled and t.kind == anim.KEYS and t.obj_name == co.Name and t.keys:
+                return co
+    except Exception:
+        pass
+    return None
+
+
 def frame_path(folder, i):
     return os.path.join(folder, "kare_%05d.png" % i)
 
@@ -103,6 +121,8 @@ def record_view_stream(doc, scene, out_path, width, height, fps, view=None, shad
             return 0, False, T("PyAV kurulu değil (video için gerekli).")
     frames = list(range(scene.start, scene.end + 1))
     n = len(frames)
+    from . import cameraobj
+    cam_obj = animated_camera(doc, scene)
     restore = viewcapture.hide_overlays(view)
     restore_sel = viewcapture.clear_highlight(doc)
     restore_help = viewcapture.hide_helpers(doc)
@@ -129,6 +149,8 @@ def record_view_stream(doc, scene, out_path, width, height, fps, view=None, shad
                 break
             t0 = time.time()
             scene.apply(doc, f)
+            if cam_obj is not None:
+                cameraobj.look_through(cam_obj)               # kadraj kamerayla birlikte hareket etsin
             Gui.updateGui()
             a = _qimage_array(widget.grab().toImage(), width, height)
             if gif:
@@ -186,6 +208,8 @@ def render_frames_view(doc, scene, folder, width, height, view=None, shaded=True
     files = []
     frames = list(range(scene.start, scene.end + 1))
     n = len(frames)
+    from . import cameraobj
+    cam_obj = animated_camera(doc, scene)
     restore = viewcapture.hide_overlays(view)
     restore_sel = viewcapture.clear_highlight(doc)        # ön seçim / seçim vurgusu kareye girmesin
     restore_help = viewcapture.hide_helpers(doc)          # eklem / ışık / kamera simgeleri kareye girmesin
@@ -203,6 +227,8 @@ def render_frames_view(doc, scene, folder, width, height, view=None, shaded=True
                 continue
             t0 = time.time()
             scene.apply(doc, f)
+            if cam_obj is not None:
+                cameraobj.look_through(cam_obj)
             Gui.updateGui()                               # yerleşim değişimi çizilsin (ekrandan yakalıyoruz)
             viewcapture.capture(view, path, width, height, widget=widget)
             files.append(path)
@@ -233,6 +259,8 @@ def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
 
     os.makedirs(folder, exist_ok=True)
     files, cache = [], {}
+    from . import cameraobj
+    cam_obj = animated_camera(doc, scene)
     frames = list(range(scene.start, scene.end + 1))
     n = len(frames)
     for i, f in enumerate(frames):
@@ -246,6 +274,11 @@ def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
             continue
         t0 = time.time()
         scene.apply(doc, f)
+        if cam_obj is not None:                           # kameranın bu karedeki yerleşimi
+            try:
+                camera = cameraobj.render_camera(cam_obj)[0]
+            except Exception:
+                pass
         tick = None
         if busy is not None:
             def tick(i=i, f=f, t0=t0):

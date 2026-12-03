@@ -1,6 +1,10 @@
 # Değişiklik geçmişi / Changelog
 
 ```
+v1.8.1 (2026-12-03):
+
+- **Düzeltme: Video Al'da ışın izleyici (ve Cycles dışındaki) motorlar kamerayı takip etmiyordu.** Kamera, "Video Al" penceresi açılırken (ya da render başlamadan önce) TEK SEFERLİK okunuyor, sonra bütün karelerde aynı sabit kadraj kullanılıyordu; kameraya anahtar kare konsa ve `scene.apply(doc, f)` kamera nesnesinin Placement'ını her karede güncellese bile, render'a geçen kamera hiç yenilenmiyordu. Artık her döngü (ekran yakalama, GLSL "Görünüm" motoru, ışın izleyici) karede izleri uyguladıktan sonra etkin YBT kamerasının o anki yerleşimini yeniden okuyor (`animated_camera` / `cameraobj.render_camera`); kameranın kendi anahtar kare izi yoksa davranış değişmiyor.
+
 v1.8.0 (2026-12-01):
 
 - **Cycles köprüsü: malzeme gözden geçirmesi.** (1) **Yansıma (refl)** Metallic'e yazılıyordu (metalik = max(metal, refl)); metal yansıması yüzey rengine boyandığı için koyu ahşap zeminde ve renkli kürelerde yansıma koyulaşıp kayboluyordu (YBT_Godot_Test'te Reflection 1,0 mavi küre lacivert, donuk). Artık yerleşik motorla aynı formül: yüzeyin üstüne renksiz Glossy katmanı Schlick Fresnel'iyle karışıyor (F = refl + (1 − refl)(1 − cos)^5, en çok 0,95), dokulu yansıma kanalı da bu katmana bağlı; Metallic yalnız 'metal'den. (2) **Kendi ışığı (luminosity)** yerleşik motorda lum x renk x 1,5; köprü 1,0 ve 1'de kırpılmış veriyordu: Cycles'ta ışıyan yüzeyler 1,5 kat sönüktü. Dokulu yüzeyde ışık doku renginde. Işıma rengi Diffuse çarpanından etkilenmiyor. (3) **IOR 1 cam**: yerleşik motorda kırılmayan ama 'refl' kadar yansıyan ince cam Cycles'ta tamamen görünmezdi (IOR 1 Fresnel'i sıfırlar); yansıma ince bir vernik katmanıyla veriliyor. (4) **YBT malzemesi atanmamış saydam nesneler** yerleşik motorda genel IOR ile kırılıyor, Cycles'a yalnız alfa saydamlığı gidiyordu; artık genel IOR'lu cam olarak gidiyor.
