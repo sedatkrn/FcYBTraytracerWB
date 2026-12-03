@@ -350,10 +350,11 @@ def _rot_matrix(shp):
         return np.eye(3)
 
 
-def _gather(doc, log, status=_nostatus):
+def _gather(doc, log, status=_nostatus, with_root=False):
     """
     Görünür, yüzeyli tüm nesneleri dünya koordinatında toplar (Link, Assembly, App::Part, Body dahil).
-    Döner: [(nesne, hedef_nesne, shape, subname)]
+    Döner: [(nesne, hedef_nesne, shape, subname)] -- with_root=True ise beşinci öğe yolun KÖKÜ
+    (yerleşim sondası: aynı yolu sonraki karelerde şekil üretmeden yeniden okuyabilmek için).
     """
     import Part
     items, seen, keys = [], set(), set()
@@ -452,7 +453,7 @@ def _gather(doc, log, status=_nostatus):
             return
         if dup(tgt, shp):
             return
-        items.append((obj, tgt, shp, subname))
+        items.append((obj, tgt, shp, subname, root) if with_root else (obj, tgt, shp, subname))
 
     for r in doc.RootObjects:
         rec(r, "", 0)
@@ -503,6 +504,88 @@ def _offscreen_filter(items, cam, aspect, margin):
     return keep, dropped
 
 
+def _item_included(o, tgt, shp, mlib):
+    """collect_scene'in nesneyi sahneye alıp almama kararı (tamamen saydam = görünmez)."""
+    abase, ad = _display_opacity(o, tgt, len(shp.Faces))
+    mname = _mats.assigned(o) or _mats.assigned(tgt)
+    mat = _mats.get(mname, mlib) if mname else None
+    if mat is not None:
+        abase, ad = 1.0 - mat["transp"], None
+    if (ad is None and abase <= S.INVISIBLE_ALPHA) or (ad is not None and max(ad) <= S.INVISIBLE_ALPHA):
+        return False
+    return True
+
+
+class PlacementProbe(object):
+    """Yolları BİR KEZ çözer, sonraki karelerde yalnız dünya yerleşimini okur (şekil üretmeden).
+
+    `collect_placements` bile kare başına `_gather`'ı çalıştırıyor, o da her nesne için `_live_shape` ->
+    `Part.getShape(tgt, transform=False)` + `shape.copy()` yapıyor: sırf `shp.Placement` okunacak diye
+    bütün topoloji yeniden kuruluyor ve kopyalanıyor. Sonda, kurulumda her nesne için şekilsiz bir okuma
+    yolu seçer ve seçimini o karedeki GERÇEK yerleşimle doğrular:
+
+      getSubObject(subname, retType=4)   FreeCAD'in o an çizimde kullandığı matris (kapsayıcı/Link yolları)
+      getGlobalPlacement()               ağaçtan doğrudan bilinen nesneler
+      Part.getShape(...)                 doğrulanamayan nesneler için eski (yavaş) yol; nadir
+      birim matris                       mesh nesneleri (tam sahnede de birim yazılıyor)
+
+    Doğrulanamayan nesne kalırsa `trusted` False olur ve çağıran yavaş yola düşebilir. Ağaç yeniden
+    gezilmediği için kareler arasında nesne EKLENİP SİLİNMEDİĞİ varsayılır (çağıran son karede
+    `collect_placements` ile bunu denetler)."""
+
+    def __init__(self, doc):
+        import FreeCAD
+        self.doc = doc
+        self.onames, self._readers = [], []
+        self.trusted = True
+        mlib = _mats.library()
+        for it in _gather(doc, lambda s: None, _nostatus, with_root=True):
+            o, tgt, shp, sub, root = it
+            if not _mats.included(o) or not _item_included(o, tgt, shp, mlib):
+                continue
+            self.onames.append(o.Name)
+            self._readers.append(self._reader(FreeCAD, o, tgt, shp, sub, root))
+
+    def _reader(self, FreeCAD, o, tgt, shp, sub, root):
+        """Bu nesne için en ucuz, DOĞRULANMIŞ okuma yolu."""
+        if getattr(shp, "is_mesh", False):
+            return lambda: np.eye(4)                      # tam sahnede de birim yazılıyor (shp.Placement yok)
+        try:
+            truth = _matrix4(shp.Placement)
+        except Exception:
+            self.trusted = False
+            return lambda: np.eye(4)
+        if sub:
+            def sub_read(root=root, sub=sub, FreeCAD=FreeCAD):
+                return _matrix4(FreeCAD.Placement(root.getSubObject(sub, retType=4)))
+            if self._ok(sub_read, truth):
+                return sub_read
+        if hasattr(o, "getGlobalPlacement"):
+            def glob_read(o=o):
+                return _matrix4(o.getGlobalPlacement())
+            if self._ok(glob_read, truth):
+                return glob_read
+
+        def slow_read(root=root, sub=sub):                # son çare: eski yol (şekil üretir)
+            import Part
+            return _matrix4(Part.getShape(root, subname=sub, needSubElement=False, transform=True).Placement)
+        if not self._ok(slow_read, truth):
+            self.trusted = False
+        return slow_read
+
+    @staticmethod
+    def _ok(read, truth):
+        try:
+            return bool(np.abs(np.asarray(read(), dtype=np.float64) - truth).max() <= 1e-9)
+        except Exception:
+            return False
+
+    def read(self):
+        """Şu andaki yerleşimler. Döner: (ad listesi, (n, 4, 4) dizi)."""
+        pl = [r() for r in self._readers]
+        return self.onames, (np.array(pl, dtype=np.float64) if pl else np.zeros((0, 4, 4)))
+
+
 def collect_placements(doc):
     """HAFİF toplama: yalnız (nesne adı, dünya yerleşimi) çiftleri; tessellation / renk / ön hesap YOK.
 
@@ -519,13 +602,8 @@ def collect_placements(doc):
     mlib = _mats.library()
     onames, opls = [], []
     for (o, tgt, shp, sub) in items:
-        abase, ad = _display_opacity(o, tgt, len(shp.Faces))
-        mname = _mats.assigned(o) or _mats.assigned(tgt)
-        mat = _mats.get(mname, mlib) if mname else None
-        if mat is not None:
-            abase, ad = 1.0 - mat["transp"], None
-        if (ad is None and abase <= S.INVISIBLE_ALPHA) or (ad is not None and max(ad) <= S.INVISIBLE_ALPHA):
-            continue                                      # collect_scene'deki "invisible" atlamasıyla aynı kural
+        if not _item_included(o, tgt, shp, mlib):         # collect_scene'deki "invisible" atlamasıyla aynı kural
+            continue
         onames.append(o.Name)
         try:
             opls.append(_matrix4(shp.Placement))

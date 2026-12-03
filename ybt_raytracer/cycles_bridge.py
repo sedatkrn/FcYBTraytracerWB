@@ -173,11 +173,20 @@ def collect_motion(doc, anim_scene, base, tess_cache, frames, camera_fn=None, bu
     mats = {oid: [] for oid in range(len(base_onames))}
     moved = set()
     cams, cam_moves = [], False
+    probe = None
+    if pl0 is not None:                                   # yolları bir kez çöz, karede yalnız matrisi oku
+        try:
+            p = _fs.PlacementProbe(doc)
+            probe = p if (p.trusted and list(p.onames) == base_onames) else None
+        except Exception:
+            probe = None
     for i, f in enumerate(frames):
         if busy is not None and busy(i, len(frames)) is False:
             return None
         anim_scene.apply(doc, f)
-        if pl0 is not None:
+        if probe is not None:
+            cur_onames, plf = probe.read()
+        elif pl0 is not None:
             cur_onames, plf = _fs.collect_placements(doc)
         else:
             cur = api.prepare_scene(doc, tess_cache=tess_cache)
@@ -217,6 +226,12 @@ def collect_motion(doc, anim_scene, base, tess_cache, frames, camera_fn=None, bu
             cams.append(cam)
             if cam is not None and i > 0 and cams[0] is not None and cam != cams[0]:
                 cam_moves = True
+    if probe is not None:                                 # güvenlik ağı: son karede sondayı tam toplamayla karşılaştır
+        chk_onames, chk_pl = _fs.collect_placements(doc)  # (sonda ağacı yeniden gezmez: nesne eklenip silinmesini de burada yakalarız)
+        _, last_pl = probe.read()
+        if list(chk_onames) != base_onames or float(np.abs(chk_pl - last_pl).max()) > 1e-6:
+            raise RuntimeError("Hareket çıkarma doğrulaması tutmadı (sahne kareler arasında değişti); "
+                               "yeniden deneyin ya da nesne görünürlüklerini sabit tutun.")
     objs = {}
     eye = [[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0], [0, 0, 0, 1.0]]
     for oid in sorted(moved):

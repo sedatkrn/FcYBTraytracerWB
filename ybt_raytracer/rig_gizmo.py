@@ -895,6 +895,10 @@ QLabel#rigTitle { color: #fbbf24; font-weight: bold; }
 QDoubleSpinBox { background: transparent; color: #facc15; border: none; border-bottom: 1px solid rgba(250,204,21,90);
                  padding: 0 2px; min-width: 0; min-height: 20px; selection-background-color: #f59e0b; selection-color: #0c0d12; }
 QDoubleSpinBox:focus { border-bottom: 1px solid #facc15; background: rgba(250,204,21,25); }
+/* Ok düğmeleri CSS ile kaldırılır, setButtonSymbols(NoButtons) ile DEĞİL: uygulama düzeyinde bir stylesheet
+   varken (kullanıcı teması) QStyleSheetStyle, NoButtons'lu bir kutunun yazı alanını 1 piksel genişlikte
+   hesaplıyor ve rakamlar hiç görünmüyor. Ölçüldü: NoButtons -> iç QLineEdit 1 px; bu kuralla -> 283 px. */
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0px; height: 0px; border: none; margin: 0px; padding: 0px; }
 """
 
 
@@ -923,8 +927,7 @@ def _make_overlay():
                 n = QtWidgets.QLabel()
                 n.setStyleSheet("color:%s; font-weight:bold;" % _AXIS_CSS[i])
                 n.setFixedWidth(14)
-                b = QtWidgets.QDoubleSpinBox()
-                b.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
+                b = QtWidgets.QDoubleSpinBox()      # ok düğmeleri _PANEL_CSS ile gizlenir (NoButtons kullanma: oradaki nota bak)
                 b.setKeyboardTracking(False)
                 b.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
                 b.setAlignment(QtCore.Qt.AlignRight)
