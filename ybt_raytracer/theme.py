@@ -123,9 +123,72 @@ def apply(widget):
         pass
 
 
+_POPUP_FIT = []          # olay süzgeci sınıfı (Qt içe aktarımı modül yüklenirken yapılmasın diye geç kurulur)
+
+
+def _popup_fit_class():
+    """Açılır listenin yüksekliğini, açıldığı anda gerçek satır yüksekliğine göre düzelten olay süzgeci.
+
+    Popup AYRI BİR ÜST DÜZEY penceredir: pencereye verdiğimiz stil sayfası (theme.apply) ona işlemez, yalnız
+    UYGULAMA düzeyindeki stil sayfası işler. Kullanıcının genel teması QComboBox'a bir iç boşluk veriyorsa
+    (LightWave temasında `QComboBox { padding: 2px }`), Qt liste kutusunu o kadar KÜÇÜLTÜP açıyor: ölçüldü, iki
+    satırlık listede satır 22 px, yani 44 px gerekirken görünür alan 40 px kalıyor ve ikinci satır kırpılıyor
+    (iki seçenekli kutuda tek seçenek görünüyordu; aynı kuralın bir başka kurbanı için bkz. v1.8.2 / rig_gizmo).
+    Fark temanın boşluğu kadar olduğundan sabit bir pay eklemek yetmez: liste görünür olunca ölçülüp büyütülür.
+    """
+    if _POPUP_FIT:
+        return _POPUP_FIT[0]
+    from PySide import QtCore
+
+    class _PopupFit(QtCore.QObject):
+
+        def __init__(self, cb):
+            QtCore.QObject.__init__(self, cb)                      # kutunun çocuğu: kutu silinince süzgeç de silinir
+            self.cb = cb
+
+        def eventFilter(self, _obj, ev):
+            try:
+                if ev.type() == QtCore.QEvent.Show:
+                    QtCore.QTimer.singleShot(0, self._fit)         # Qt kendi yerleştirmesini bitirsin, sonra ölç
+            except Exception:
+                pass
+            return False                                           # olayı yutma
+
+        def _fit(self):
+            try:
+                cb = self.cb
+                n = min(cb.count(), max(1, cb.maxVisibleItems()))
+                if n < 2:
+                    return
+                v = cb.view()
+                cont = v.parentWidget()
+                if cont is None or not cont.isVisible():
+                    return
+                rh = max(v.sizeHintForRow(i) for i in range(min(cb.count(), 16)))
+                chrome = max(cont.height() - v.height(), 0)        # kaydırma okları + kabın çerçevesi
+                need = n * rh + 2 * v.frameWidth() + chrome
+                if need <= cont.height():
+                    return                                         # zaten sığıyor (böyle bir tema yoksa hep bu dal)
+                g = cont.geometry()
+                y = g.y()
+                try:
+                    av = cont.screen().availableGeometry()
+                    need = min(need, av.height())
+                    y = max(av.top(), min(y, av.bottom() - need + 1))   # büyüyen liste ekranın altından taşmasın
+                except Exception:
+                    pass
+                cont.setGeometry(g.x(), y, g.width(), need)
+            except Exception:
+                pass
+
+    _POPUP_FIT.append(_PopupFit)
+    return _PopupFit
+
+
 def fix_combos(root):
     """Açılır liste (QComboBox) popup'larını koyu yap. Fusion/KDE'de popup menü gibi çizilip beyaz kalabiliyor; sıradan öğe temsilcisi
-    + görünüm/çerçeve paleti + stil sayfası bunu ezer. Pencere tamamen kurulduktan sonra çağrılır."""
+    + görünüm/çerçeve paleti + stil sayfası bunu ezer. Ayrıca popup yüksekliği düzeltilir (bkz. _popup_fit_class).
+    Pencere tamamen kurulduktan sonra çağrılır."""
     try:
         from PySide import QtGui
         pal = QtGui.QPalette()
@@ -142,6 +205,9 @@ def fix_combos(root):
             try:
                 cb.setItemDelegate(QtGui.QStyledItemDelegate(cb))      # menü stili yerine normal liste çizimi
                 v = cb.view()
+                if not cb.property("ybtPopupFit"):
+                    cb.setProperty("ybtPopupFit", True)
+                    v.installEventFilter(_popup_fit_class()(cb))       # popup yüksekliği (tema iç boşluğu kırpıyor)
                 v.setStyleSheet(css)
                 v.setPalette(pal)
                 c = v.parentWidget()
