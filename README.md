@@ -75,7 +75,7 @@ Tezgâh listesinde kendi ikonu, araç çubuğu ve menüsüyle **YBT Raytracer** 
 | **Kamera / Işık Özellikleri** | seçili nesnenin ayar penceresi |
 | **Malzemeler** | yüzey ve doku düzenleyici |
 | **Görünümde Malzemeler** | 3B görünümde gerçek zamanlı GLSL önizleme (basılı kalan düğme) |
-| **Görünüm Ayarları** | önizlemenin makineye özgü anahtarları (gölge sayısı, yansıma, AO, çözünürlük) |
+| **Görünüm Ayarları** | önizlemenin makineye özgü anahtarları (gölge sayısı, yansıma, AO, HDRI arka planı ve çözünürlüğü) |
 | **Sahne Editörü** | zaman çizelgesi, hareket izleri, oynatma, video |
 | **Seçenekler** | içerik klasörü, hızlandırıcı (numba / GPU), varsayılanlar |
 
@@ -120,7 +120,9 @@ Aynı komutlar her tezgâhta *Macro* menüsünde ve araç çubuğunda da bulunur
 Araç çubuğundaki basılı kalan düğme açıkken, malzemesi atanmış nesneler FreeCAD'in 3B görünümünde GLSL ile,
 render ile **aynı hesapla** çizilir: tüm yüzey ayarları, her kanaldaki doku katmanları, bump, vernik,
 ortam yansıması, **gölgeler**, **ortam tıkanıklığı (AO)**, **düzlemsel yansıma** (zemin), **küp yansıma sondası**
-ve **kırılma**. Malzemeler penceresinde bir değer değişince görünüm hemen güncellenir; belgeye hiçbir şey yazılmaz.
+ve **kırılma**. **HDRI arka planda** da çizilir: render ile aynı döndürme, yoğunluk ve pozlama, yansımalarla aynı
+hizada (Görünüm Ayarları'ndan kapatılabilir; ortografik kamerada 45 derecelik sanal bir perspektifle çizilir).
+Malzemeler penceresinde bir değer değişince görünüm hemen güncellenir; belgeye hiçbir şey yazılmaz.
 Görünümde olmayanlar: GI, sanal zemin, render'ın kenar yumuşatması.
 
 ### Sahne Editörü ve video
@@ -243,7 +245,7 @@ ybt_raytracer/
   ui.py              ayar paneli               surface_ui.py  malzeme penceresi
   cameraobj.py / lightobj.py / sceneobj.py     ağaçtaki YBT nesneleri
   camera_ui.py / light_ui.py / rig_gizmo.py    özellik pencereleri, gizmo
-  viewmat*.py viewao.py viewshadow.py viewmirror.py viewprobe.py   görünümde malzemeler (GLSL)
+  viewmat*.py viewao.py viewshadow.py viewmirror.py viewprobe.py viewbg.py   görünümde malzemeler (GLSL)
   viewsettings.py    görünüm ayarları          viewcapture.py  görünümün kaydı
   anim.py            zaman çizelgesi, izler    sceneeditor.py  Sahne Editörü
   video.py / videoui.py   kare döngüsü, mp4/webm/gif
@@ -329,7 +331,7 @@ An Assembly simulation or keyframes in the Scene Editor are rendered to **MP4 / 
 | **Camera / Light Properties** | property window of the selected object |
 | **Materials** | surface and texture editor |
 | **Materials in Viewport** | real-time GLSL preview in the 3D view (toggle button) |
-| **View Settings** | per-machine switches for the preview (shadow count, reflections, AO, resolution) |
+| **View Settings** | per-machine switches for the preview (shadow count, reflections, AO, HDRI background and resolution) |
 | **Scene Editor** | timeline, motion tracks, playback, video |
 | **Options** | content directory, accelerator (numba / GPU), defaults |
 
@@ -374,8 +376,10 @@ The same commands are also in the *Macro* menu and toolbar of every workbench.
 With the toolbar toggle on, objects with a material are drawn in FreeCAD's 3D view with GLSL, using the **same maths
 as the render**: all surface settings, texture layers on every channel, bump, clearcoat, environment reflection,
 **shadows**, **ambient occlusion**, **planar reflection** (floor), a **cube reflection probe** and **refraction**.
-Changing a value in the Materials window updates the view immediately; nothing is written to the document.
-Not in the viewport: GI, virtual floor, the render's anti-aliasing.
+The **HDRI is drawn in the background** too, with the same rotation, intensity and exposure as the render and aligned
+with the reflections (it can be switched off in View Settings; with an orthographic camera it is drawn through a
+virtual 45 degree perspective). Changing a value in the Materials window updates the view immediately; nothing is
+written to the document. Not in the viewport: GI, virtual floor, the render's anti-aliasing.
 
 ### Scene Editor and video
 - Timeline, item list, playback, FPS and render range
