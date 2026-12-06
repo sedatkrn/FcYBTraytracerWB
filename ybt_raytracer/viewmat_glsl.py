@@ -74,6 +74,10 @@ void main(){
   wax = ax; way = ay; waz = az;
   dcol = gl_Color;
   wcam = toW(vec4(0.0, 0.0, 0.0, 1.0));
+  // Ortografik kamerada ışınlar paraleldir: render'da bakış yönü (V) her pikselde aynı (-fwd). Kamera noktası
+  // kullanılınca V perspektifteki gibi pikselden piksele dönüyor, ufka yakın ışığın (HDRI güneşi) parlaması ekranın
+  // ortasına yapışık ince bir şerit çiziyordu. Kamera bakış yönünün çok gerisine alınır: V = normalize(wcam - P) sabit.
+  if (gl_ProjectionMatrix[3][3] > 0.5) wcam = wpos + normalize(toW(vec4(0.0, 0.0, 1.0, 0.0))) * 1.0e5;
   gl_Position = ftransform();
 }
 """
@@ -532,10 +536,13 @@ vec3 hexsamp(sampler2D t, sampler2D tab, vec2 uv, ivec2 o0, vec3 meanS){
 
 
 # ======================================================================== ortam ve ışıklar (sahne başına bir kez)
-def env_setup(doc, center, S=None, shadow=None, probe=None):
+def env_setup(doc, center, S=None, shadow=None, probe=None, bg=False, env_tex=1024):
     """Render'ın ortam / ışık kurallarını (render.render başı) GLSL parçalarına çevirir.
     Döner dict: code (FS fonksiyonları: ambient(N), envrefl(D, level), lights), units [(spec, key)], level_w (HDRI genişliği).
-    shadow: dict(lo, hi, has_glass, nmax) -> gölge veren ışıklar seçilir (viewshadow), env["shadow"] = (specs, layout)."""
+    shadow: dict(lo, hi, has_glass, nmax) -> gölge veren ışıklar seçilir (viewshadow), env["shadow"] = (specs, layout).
+    env_tex: HDRI dokusunun görünüme yüklenen en çok genişliği (px); arka planı ve ortam yansımalarını etkiler.
+    bg: görünümde HDRI arka planı istenir mi (viewbg). Render kuralı: HDRI seçili ve "Arka planda göster" açıkken; o zaman
+    HDRI dokusu yansıma kapalı olsa da ortak birime yüklenir ve env["bg"] arka plan geçişinin değerlerini taşır."""
     if S is None:
         from . import settings as S
     from . import envmap
@@ -583,22 +590,30 @@ def env_setup(doc, center, S=None, shadow=None, probe=None):
                 % (_f(0.5 * 511.0 / 512.0), _f(500.5 / 512.0)))
     # --- yansıma ortamı
     level_w = 64
-    if env_refl:
+    want_bg = bool(bg) and env is not None and not sky_on and bool(getattr(S, "ENV_BACKGROUND", True))
+    if env_refl or want_bg:                                # HDRI dokusu: yansıma ve / veya görünüm arka planı okur
         lv0 = 0
-        while lv0 + 1 < len(env.levels) and env.levels[lv0].shape[1] > 1024:
+        while lv0 + 1 < len(env.levels) and env.levels[lv0].shape[1] > max(int(env_tex), 64):
             lv0 += 1
         img = np.asarray(env.levels[lv0], dtype=np.float64)
-        level_w = int(env.levels[0].shape[1])
         key = ("rgbm", "env", id(env), lv0)
         units.append((("rgbm", key, img, "repeat"), key))
+    bg_info = None
+    if want_bg:
+        tm_ = str(getattr(S, "TONEMAP", "none"))
+        bg_info = dict(rot=env_rot / 360.0, ei=env_i, exposure=float(getattr(S, "EXPOSURE", 1.0)),
+                       tm=2.0 if tm_ == "aces" else (1.0 if tm_ == "soft" else 0.0))
+    if env_refl:
+        level_w = int(env.levels[0].shape[1])
         code.append("""vec3 envlook(vec3 d, float level){
   float lon = atan(d.y, d.x) / PI2 + 0.5 - %(ROT)s;
   float lat = asin(clamp(d.z, -1.0, 1.0));
   vec2 uv = vec2(lon - floor(lon), clamp(0.5 - lat / PI, 0.0, 1.0));
   // boylam dikişi (atan atlaması) otomatik mip seçimini bozup ince bir çizgi bırakıyordu: gradyan dikişsiz boylamdan alınır
-  float lonB = fract(lon + 0.5);
-  float gA = abs(dFdx(lon)) + abs(dFdy(lon)), gB = abs(dFdx(lonB)) + abs(dFdy(lonB));
-  float lonS = gA <= gB ? lon : lonB;
+  // türev doku koordinatından: kopuş fract(lon)'da ve ENV_ROT'a göre kayar (ROT 180'de dikişte kesik çizgi kalıyordu)
+  float lonA = uv.x, lonB = fract(uv.x + 0.5);
+  float gA = abs(dFdx(lonA)) + abs(dFdy(lonA)), gB = abs(dFdx(lonB)) + abs(dFdy(lonB));
+  float lonS = gA <= gB ? lonA : lonB;
   float sc = exp2(max(level - %(LV0)s, 0.0));
   float cl = sqrt(max(1.0 - d.z * d.z, 0.0));          // kutuplarda boylam gradyanı 1/cos(enlem) ile büyür: açısal ayak izine indir (zirvede siyah nokta bırakıyordu)
   vec2 gx = vec2(dFdx(lonS) * cl, dFdx(uv.y)) * sc, gy = vec2(dFdy(lonS) * cl, dFdy(uv.y)) * sc;
@@ -772,7 +787,7 @@ def env_setup(doc, center, S=None, shadow=None, probe=None):
     flags = dict(refl_on=bool(S.REFLECTIONS), glass=bool(S.GLASS), fresnel=bool(S.FRESNEL), env=has_env_obj,
                  refract=bool(getattr(S, "REFRACTION", False)),
                  bump_soft=max(0.25, float(getattr(S, "BUMP_SOFT", 1.0))))
-    return dict(code=code, units=units, flags=flags, probe=probe is not None, aux_key=aux_key, lvals=lvals,
+    return dict(code=code, units=units, flags=flags, probe=probe is not None, aux_key=aux_key, lvals=lvals, bg=bg_info,
                 shadow=(sh_specs, sh_layout) if sh_code else None)
 
 

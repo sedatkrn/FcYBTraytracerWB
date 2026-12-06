@@ -86,6 +86,27 @@ def open_dialog():
                        "panelinden açılır; buradaki anahtar yalnız görünümde hesaplanmasını kapatır."))
     form.addRow("", cb_ao)
 
+    # --- HDRI arka planı
+    cb_bg = QtGui.QCheckBox(T("HDRI arka planda görünsün"))
+    cb_bg.setChecked(_vm.bg_enabled())
+    cb_bg.setToolTip(T("Render panelinde HDRI seçili ve \"Arka planda göster\" açıkken HDRI, 3B görünümün arkasına da "
+                       "çizilir (render ile aynı döndürme, yoğunluk ve pozlama; yansımalarla aynı hizada). "
+                       "Ortografik kamerada 45 derecelik sanal bir perspektifle çizilir. Kapalıyken FreeCAD'in kendi "
+                       "arka planı kalır; HDRI yine aydınlatır ve yansır."))
+    form.addRow("", cb_bg)
+
+    # --- HDRI doku çözünürlüğü
+    cb_env = QtGui.QComboBox()
+    cb_env.addItem(T("Yarım (1024 px)"), 1024)
+    cb_env.addItem(T("Tam (2048 px, render ile aynı)"), 2048)
+    cb_env.setCurrentIndex(1 if _vm.env_tex_width() > 1024 else 0)
+    cb_env.setToolTip(T("HDRI'nin görünüme yüklendiği dokunun genişliği: hem arka planı hem de yüzeylerdeki ortam "
+                        "yansımalarını etkiler. Tam çözünürlük, render'ın kullandığının aynısıdır; dört kat doku "
+                        "belleği ister (2,8 MB yerine 11 MB) ve HDRI değişince yüklemesi biraz uzar. Daha yükseği "
+                        "için HDRI'nin kendisi 2048 px'e küçültüldüğünden envmap'teki üst sınırı değiştirmek gerekir "
+                        "(render'ı da etkiler)."))
+    form.addRow(T("HDRI çözünürlüğü"), cb_env)
+
     # --- efekt çözünürlüğü
     cb_fx = QtGui.QComboBox()
     cb_fx.addItem(T("Yarım (hızlı)"), 0.5)
@@ -125,12 +146,15 @@ def open_dialog():
         _vm.set_probe_enabled(cb_probe.isChecked())
         _vm.set_mirror_enabled(cb_mir.isChecked())
         _vm.set_ao_enabled(cb_ao.isChecked())
+        _vm.set_bg_enabled(cb_bg.isChecked())
+        _vm.set_env_tex_width(cb_env.itemData(cb_env.currentIndex()))
         _vm.set_fx_scale(float(cb_fx.itemData(cb_fx.currentIndex())))
 
     sp_sh.valueChanged.connect(lambda _v: _apply())
-    for c in (cb_probe, cb_mir, cb_ao):
+    for c in (cb_probe, cb_mir, cb_ao, cb_bg):
         c.toggled.connect(lambda _v: _apply())
-    cb_fx.currentIndexChanged.connect(lambda _v: _apply())
+    for cb_ in (cb_fx, cb_env):
+        cb_.currentIndexChanged.connect(lambda _v: _apply())
 
     def _defaults():
         busy["v"] = True
@@ -138,6 +162,8 @@ def open_dialog():
         cb_probe.setChecked(True)
         cb_mir.setChecked(True)
         cb_ao.setChecked(True)
+        cb_bg.setChecked(True)
+        cb_env.setCurrentIndex(1)
         cb_fx.setCurrentIndex(0)
         busy["v"] = False
         _apply()

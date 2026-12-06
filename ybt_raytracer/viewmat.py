@@ -175,6 +175,10 @@ def _cam_cb(_ud, action):
         import traceback
         _vsh_dbg("bind_raw EXC " + traceback.format_exc())
     main_pass = _vmr._node_pass(action) and not _vmr.busy()
+    bgm = _st.get("bgm")
+    if bgm is not None and main_pass and bgm.active():
+        from . import viewmat_glsl as _G
+        bgm.render(action.getState(), _G.ENV_UNIT)          # nesnelerden önce, derinliğe yazmadan
     amgr = _st.get("ao")
     if amgr is not None and amgr.active():
         if main_pass:
@@ -289,6 +293,18 @@ def _install_callbacks(gdoc):
             FreeCAD.Console.PrintWarning("YBT düzlemsel yansıma kurulamadı: %s\n" % ex)
 
 
+def _bg_setup(info):
+    """HDRI arka plan geçişinin değerleri (None = çizilmez)."""
+    m = _st.get("bgm")
+    if m is None:
+        if info is None:
+            return
+        from . import viewbg as _vbg
+        m = _vbg.Manager()
+        _st["bgm"] = m
+    m.info = info
+
+
 def _install_shared():
     """Ortak dokular (sky + sonda = aux, HDRI = env): Coin'in doku düğümü olarak değil, gölge atlasları gibi Qt ile doğrudan GL'de
     (FreeCAD'in bağlamında, birim 12 / 13) bağlanır. Coin'de nesne başına doku durumu kareyi ~30 ms yavaşlatıyordu."""
@@ -375,6 +391,10 @@ def _on_ctx_destroyed(key):
         if sh is not None:
             grave.append(sh.ctx)
             sh.ctx = {}
+        bgm = _st.get("bgm")
+        if bgm is not None:
+            grave.append(bgm.ctx)
+            bgm.ctx = {}
         try:
             from . import viewmirror as _vmr
             grave.append(_vmr._st.get("fbo"))
@@ -1013,6 +1033,51 @@ def set_ao_enabled(on):
         _schedule(50)
 
 
+def bg_enabled():
+    """Görünümde HDRI arka planı açık mı. Makineye özgü kullanıcı parametresi, varsayılan açık (render'da HDRI seçili ve
+    Render panelindeki "Arka planda göster" açık olmalı: arka plan yalnız render'da da görünecekse çizilir)."""
+    try:
+        import FreeCAD
+        return bool(FreeCAD.ParamGet(_PARAM).GetBool("ViewHdriBackground", True))
+    except Exception:
+        return True
+
+
+def set_bg_enabled(on):
+    try:
+        import FreeCAD
+        FreeCAD.ParamGet(_PARAM).SetBool("ViewHdriBackground", bool(on))
+    except Exception:
+        pass
+    if _st.get("on"):
+        _schedule(50)
+
+
+DEFAULT_ENV_TEX = 2048
+ENV_TEX_CHOICES = (1024, 2048)
+
+
+def env_tex_width():
+    """HDRI'nin görünüme yüklendiği dokunun en çok genişliği (px): arka planı ve yüzeylerdeki ortam yansımalarını
+    etkiler. 2048 = envmap'in kendi üst sınırı, yani render'ın kullandığıyla aynı. Makineye özgü kullanıcı parametresi."""
+    try:
+        import FreeCAD
+        v = int(FreeCAD.ParamGet(_PARAM).GetInt("ViewEnvTexWidth", DEFAULT_ENV_TEX))
+    except Exception:
+        v = DEFAULT_ENV_TEX
+    return min(ENV_TEX_CHOICES, key=lambda c: abs(c - v))
+
+
+def set_env_tex_width(v):
+    try:
+        import FreeCAD
+        FreeCAD.ParamGet(_PARAM).SetInt("ViewEnvTexWidth", int(min(ENV_TEX_CHOICES, key=lambda c: abs(c - int(v)))))
+    except Exception:
+        pass
+    if _st.get("on"):
+        _schedule(50)
+
+
 def _ao_setup(doc, diag):
     """Ekran uzayı AO: render üçgenlerini ve erişim yarıçapını yöneticiye verir, env bayrağına AO_STRENGTH yazar (0 = kapalı)."""
     from . import settings as S
@@ -1109,7 +1174,8 @@ def refresh(doc=None):
     _st["probe_cur"] = probe
     try:
         from . import viewmat_glsl as G
-        _st["env"] = G.env_setup(doc, cen, shadow=sh_info, probe=probe)
+        _st["env"] = G.env_setup(doc, cen, shadow=sh_info, probe=probe, bg=bg_enabled(), env_tex=env_tex_width())
+        _bg_setup(_st["env"].get("bg"))
         _push_lvals(_st["env"])
         _mirror_setup(doc, targets, diag, cen)
         _ao_setup(doc, diag)
@@ -1161,12 +1227,14 @@ def refresh_lights(doc=None):
         return
     try:
         from . import viewmat_glsl as G
-        new = G.env_setup(doc, _st["cen"], shadow=_st.get("sh_info"), probe=_st.get("probe_cur"))
+        new = G.env_setup(doc, _st["cen"], shadow=_st.get("sh_info"), probe=_st.get("probe_cur"), bg=bg_enabled(),
+                           env_tex=env_tex_width())
         if new["code"] != old["code"] or [k for _s, k in new["units"]] != [k for _s, k in old["units"]]:
             refresh(doc)
             return
         new["flags"]["mirror"] = bool(old["flags"].get("mirror"))
         _st["env"] = new
+        _bg_setup(new.get("bg"))                      # ENV_ROT / yoğunluk / pozlama değişmiş olabilir
         _push_lvals(new)
         _apply_shadow(_st.get("sh_info"))
         try:
@@ -1378,6 +1446,12 @@ def stop():
     if amgr is not None:
         try:
             amgr.release(_gl_widget())
+        except Exception:
+            pass
+    bgm = _st.pop("bgm", None)
+    if bgm is not None:
+        try:
+            bgm.release(_gl_widget())
         except Exception:
             pass
     _st["shadow_err"] = False

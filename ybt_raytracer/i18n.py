@@ -502,6 +502,14 @@ EN = {
     "sn": "s",
     "önbellek": "cached",
     "Ortam tıkanıklığı (AO)": "Ambient occlusion (AO)",
+    "HDRI arka planda görünsün": "Show HDRI in the background",
+    "HDRI çözünürlüğü": "HDRI resolution",
+    "Yarım (1024 px)": "Half (1024 px)",
+    "Tam (2048 px, render ile aynı)": "Full (2048 px, same as the render)",
+    "HDRI'nin görünüme yüklendiği dokunun genişliği: hem arka planı hem de yüzeylerdeki ortam yansımalarını etkiler. Tam çözünürlük, render'ın kullandığının aynısıdır; dört kat doku belleği ister (2,8 MB yerine 11 MB) ve HDRI değişince yüklemesi biraz uzar. Daha yükseği için HDRI'nin kendisi 2048 px'e küçültüldüğünden envmap'teki üst sınırı değiştirmek gerekir (render'ı da etkiler).":
+        "Width of the HDRI texture uploaded to the view: affects both the background and the environment reflections on surfaces. Full resolution is the same as the render uses; it takes four times the texture memory (11 MB instead of 2.8 MB) and takes a little longer to upload when the HDRI changes. For anything higher the cap in envmap has to be raised, since the HDRI itself is shrunk to 2048 px (that affects the render too).",
+    "Render panelinde HDRI seçili ve \"Arka planda göster\" açıkken HDRI, 3B görünümün arkasına da çizilir (render ile aynı döndürme, yoğunluk ve pozlama; yansımalarla aynı hizada). Ortografik kamerada 45 derecelik sanal bir perspektifle çizilir. Kapalıyken FreeCAD'in kendi arka planı kalır; HDRI yine aydınlatır ve yansır.":
+        "When an HDRI is selected in the Render panel and \"Show in background\" is on, the HDRI is also drawn behind the 3D view (same rotation, intensity and exposure as the render; aligned with the reflections). With an orthographic camera it is drawn through a virtual 45 degree perspective. When off, FreeCAD's own background stays; the HDRI still lights and reflects.",
     "Dolaylı ışık (GI)": "Indirect light (GI)",
     "Işık yüzeylerden bir kez sekip çevreyi aydınlatır: renk sızması, iç mekânda doğal dolgu. AO ışınlarını kullanır; süreyi belirgin artırır. Açıkken ortam ışığını düşürmek gerekebilir.": "Light bounces once off surfaces and lights its surroundings: color bleeding, natural fill in interiors. Uses the AO rays; noticeably increases render time. You may need to lower the ambient light when it is on.",
     "Dolaylı ışık şiddeti": "Indirect light strength",
