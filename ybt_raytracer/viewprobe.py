@@ -15,11 +15,34 @@ FACE = 96
 AW, AH = 512, 512            # atlas boyutu: ikinin kuvveti (Coin ikinin kuvveti olmayan dokuyu her karede yeniden ölçekleyebilir)
 _AXES = [((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, 1)),
          ((0, -1, 0), (0, 0, 1)), ((0, 0, 1), (0, -1, 0)), ((0, 0, -1), (0, 1, 0))]
-_SIG_KEYS = ("ENV_MODE", "ENV_FILE", "ENV_INTENSITY", "ENV_ROT", "ENV_REFLECT", "ENV_BACKGROUND", "ENV_LIGHT", "ENV_SUN",
-             "ENV_KEEP_LIGHTS", "AMBIENT", "AMBIENT_COLOR", "FLOOR", "FLOOR_COLOR", "FLOOR_REFLECT", "FLOOR_OPACITY",
-             "FLOOR_OFFSET", "FLOOR_MATERIAL", "FLOOR_TEXTURE", "FLOOR_TEX_SCALE", "BG_TOP", "BG_BOTTOM", "SKY_GRADIENT",
-             "SHADOWS", "GLASS", "REFLECTIONS", "REFLECT_GLASS", "REFLECT_SURF", "BOUNCES", "FRESNEL", "IOR", "LIGHT_MODE",
-             "TONEMAP", "EXPOSURE", "SPEC", "SHININESS")
+# İmza: pişirilen görüntüyü değiştirebilecek HER ayar imzaya girmeli, yoksa sonda bayatlar. Eskiden elle yazılmış bir
+# liste vardı ve eksikti: en görünür sonucu, panel ışıkları kipinde (LIGHT_MODE = "panel") ışığı çevirmek ya da gücünü
+# değiştirmek sondayı yenilemiyordu; `signature`'a gelen `lights` yalnız NESNE ışıklarıdır, panel ışıkları S.LIGHTS'tadır.
+# Eksik yönde hata sessiz (yanlış yansıma), fazla yönde hata ucuz (bir kez fazladan pişirme, 1,5 sn gecikmeyle), bu yüzden
+# liste ters çevrildi: aşağıdakiler DIŞINDA her ayar imzaya girer. Yeni bir ayar eklendiğinde kendiliğinden kapsanır.
+_SIG_SKIP = frozenset((
+    # _bake bunları kendisi belirliyor (aşağıdaki ns.* atamaları): imzaya girerlerse boşuna yeniden pişer
+    "AA", "PARALLEL", "THREADS", "SOFT_SHADOW", "AO", "GI", "ENV_BACKGROUND", "TONEMAP", "EXPOSURE",
+    "FLARE", "BLOOM", "FLARE_SUN", "BG_TOP", "BG_BOTTOM", "SKY_GRADIENT",
+    # yukarıda kapatılan özelliklerin alt ayarları: kapalıyken sonucu değiştiremezler
+    "AA_THRESH", "AO_RADIUS", "AO_SAMPLES", "AO_STEP", "AO_STRENGTH",
+    "GI_AMBIENT", "GI_BLUR", "GI_CAVITY", "GI_SAMPLES", "GI_STRENGTH",
+    "FLARE_INTENSITY", "FLARE_SUN_INTENSITY", "FLARE_SUN_STYLE", "BLOOM_RADIUS", "BLOOM_STRENGTH", "BLOOM_THRESHOLD",
+    "SOFT_METHOD", "SOFT_MAX_TRIS", "SOFT_SCALE",
+    # pikselleri değiştirmeyenler: çıktı, hız, oturum. TESS_FACTOR geometriyi değiştirir ama geometri zaten
+    # sc.tri karmasıyla imzada; sonda kendi çözünürlüğünde (FACE) pişer, WIDTH'ten bağımsız.
+    "WIDTH", "OUT_NAME", "OUT_TO", "DEBUG", "ACCEL", "TILE", "QUICK_PASS", "CULL_OFFSCREEN", "CULL_MARGIN",
+    "TESS_FACTOR", "TIE_LAST", "TIE_TOL",
+))
+_SIG_KEYS = []                   # ilk kullanımda settings'ten kurulur (_sig_keys)
+
+
+def _sig_keys():
+    if not _SIG_KEYS:
+        from . import settings as _S
+        _SIG_KEYS.extend(sorted(k for k in vars(_S)
+                                if k.isupper() and not k.startswith("_") and k not in _SIG_SKIP))
+    return _SIG_KEYS
 
 _st = {"want": None, "sig": None, "data": None, "ver": 0, "thread": None, "result": None, "pending": None}
 _lock = threading.Lock()
@@ -38,7 +61,7 @@ def basis():
 def signature(sc, lights, S):
     parts = [hash(sc.tri.tobytes()), hash(sc.colors.tobytes()), hash(sc.alpha.tobytes()), hash(sc.mid.tobytes()),
              repr(sc.mtable), repr(lights)]
-    parts += [repr(getattr(S, k, None)) for k in _SIG_KEYS]
+    parts += [repr(getattr(S, k, None)) for k in _sig_keys()]
     return hash(tuple(parts))
 
 
