@@ -420,7 +420,6 @@ class Manager(object):
         if ctx is None:
             return
         f = ctx.functions()
-        ef = ctx.extraFunctions()
         r = self._res(ctx)
         if r["gen"] != self.gen:
             self._alloc(r)
@@ -435,7 +434,6 @@ class Manager(object):
                 prev_depth_func = int(f.glGetIntegerv(0x0B74))   # GL_DEPTH_FUNC
             except Exception:
                 prev_depth_func = 0x0201
-            vp = (ctx.surface().size() if ctx.surface() is not None else None)
             prog, vbo, fbo = r["prog"], r["vbo"], r["fbo"]
             fbo.bind()
             # Qt'nin FBO'su kendi 16x16 renk dokusuyla gelir; ekler farklı boyutta olunca GL yalnız en küçük alana (16x16) çizer.

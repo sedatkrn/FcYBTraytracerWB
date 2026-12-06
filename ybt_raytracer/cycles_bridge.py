@@ -317,7 +317,6 @@ def render_animation(doc, anim_scene, folder, width, height, camera, samples=64,
             q.put(None)
         threading.Thread(target=reader, daemon=True).start()
         done, tail, t_last, eof = 0, [], time.time(), False
-        t_start = time.time()
         try:
             while True:
                 try:

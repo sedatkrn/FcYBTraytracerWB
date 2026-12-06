@@ -642,7 +642,6 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
         aff.append((1.0, 1.0))
         lpos.append(None)
         lsp.append(None)
-    soft_r = float(S.SOFT_SHADOW)
     soft_fast = str(S.SOFT_METHOD) != "sampled"
     soft_on = shadows and any(lt[3] and soft_deg[i_] > 0.0 for i_, lt in enumerate(lights)) and (soft_fast or scene.count <= int(S.SOFT_MAX_TRIS))
     sample_dirs = {}                                         # ışık -> gölge örnek yönleri (0 = merkez); yumuşak gölgede ışık diski üzerinde
@@ -909,8 +908,6 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
             use_proc = False
     if not use_proc:
         img = np.zeros((h, w, 3), dtype=np.float64)
-    xs = ((np.arange(w) + 0.5) / w * 2.0 - 1.0) * half_x
-    top_l, bot_l = top ** 2.2, bot ** 2.2
     sky_w = max(1e-3, float(S.SKY_HORIZON))
     from . import skygrad as _skygrad
     sky_keys = _skygrad.norm_keys(getattr(S, "SKY_GRADIENT", None))
