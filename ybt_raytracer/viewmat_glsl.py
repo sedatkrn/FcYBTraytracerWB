@@ -603,6 +603,12 @@ def env_setup(doc, center, S=None, shadow=None, probe=None, bg=False, env_tex=10
         tm_ = str(getattr(S, "TONEMAP", "none"))
         bg_info = dict(rot=env_rot / 360.0, ei=env_i, exposure=float(getattr(S, "EXPOSURE", 1.0)),
                        tm=2.0 if tm_ == "aces" else (1.0 if tm_ == "soft" else 0.0))
+    elif bool(bg) and env is None:
+        # HDRI yok: render'daki gibi birincil ışının ıskaladığı yerde gökyüzü gradyanı (yerleşik gökyüzü / arka plan
+        # ön ayarı, SKY_GRADIENT ya da BG_TOP / BG_BOTTOM) görünür; aynı tablo (aux dokusu) yansımaları da besler.
+        tm_ = str(getattr(S, "TONEMAP", "none"))
+        bg_info = dict(kind="sky", rot=0.0, ei=1.0, exposure=float(getattr(S, "EXPOSURE", 1.0)),
+                       tm=2.0 if tm_ == "aces" else (1.0 if tm_ == "soft" else 0.0))
     if env_refl:
         level_w = int(env.levels[0].shape[1])
         code.append("""vec3 envlook(vec3 d, float level){

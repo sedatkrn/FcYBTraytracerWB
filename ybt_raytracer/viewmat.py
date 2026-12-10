@@ -178,7 +178,7 @@ def _cam_cb(_ud, action):
     bgm = _st.get("bgm")
     if bgm is not None and main_pass and bgm.active():
         from . import viewmat_glsl as _G
-        bgm.render(action.getState(), _G.ENV_UNIT)          # nesnelerden önce, derinliğe yazmadan
+        bgm.render(action.getState(), _G.ENV_UNIT, _G.AUX_UNIT)          # nesnelerden önce, derinliğe yazmadan
     amgr = _st.get("ao")
     if amgr is not None and amgr.active():
         if main_pass:
@@ -450,7 +450,12 @@ def _bind_raw():
             rgba = np.ascontiguousarray(rgba)                  # satır 0 = t 0 (Coin ile aynı; QImage'ı olduğu gibi yükle)
             qi = QImage(rgba.data, w, h, w * 4, QImage.Format_RGBA8888).copy()
             t = QOpenGLTexture(qi)
-            t.setMinMagFilters(QOpenGLTexture.LinearMipMapLinear, QOpenGLTexture.Linear)
+            # Mipmap YOK: bu atlasin UV'si yon vektorune gore dallanarak (hangi kup yuzu) hesaplaniyor;
+            # komsu ekran pikselleri yuz degistirince UV sicriyor, GPU'nun otomatik LOD/turev hesabi bunu
+            # devasa bir degisim sanip bulanik (komsu yuzlerin renklerini karistiran) bir mip secerek
+            # kup-yuzu sinirlarinda cizgi/dikis sanal goruntusu yaratiyordu (yansimali/egri yuzeylerde).
+            t.setMinMagFilters(QOpenGLTexture.Linear, QOpenGLTexture.Linear)
+            t.setMaximumLevelOfDetail(0)
             mode = QOpenGLTexture.Repeat if wrap == "repeat" else QOpenGLTexture.ClampToEdge
             t.setWrapMode(QOpenGLTexture.DirectionS, mode)
             t.setWrapMode(QOpenGLTexture.DirectionT, QOpenGLTexture.ClampToEdge)

@@ -68,6 +68,26 @@ void main(){
 """
 
 
+_FS_SKY = """#version 130
+in vec2 ndc;
+uniform sampler2D aux;      // viewmat_glsl "aux" dokusu: 500. satırda gökyüzü tablosu (z -> renk), render.sky_lin ile aynı
+uniform vec3 camR;
+uniform vec3 camU;
+uniform vec3 camF;
+uniform vec2 tanh;
+uniform vec4 par;         // (kullanılmaz), (kullanılmaz), pozlama, ton eşleme
+vec3 rgbm(vec4 t){ return pow(t.rgb, vec3(2.2)) * 8.0; }
+void main(){
+  vec3 d = normalize(camF + ndc.x * tanh.x * camR + ndc.y * tanh.y * camU);
+  vec3 c = rgbm(texture2D(aux, vec2(clamp(d.z, -1.0, 1.0) * 0.5 * 511.0 / 512.0 + 0.5, 500.5 / 512.0)));
+  c *= par.z;
+  if (par.w > 1.5) c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  else if (par.w > 0.5) c = c * (1.0 + c * 0.25) / (1.0 + c);
+  gl_FragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+}
+"""
+
+
 class Manager(object):
     """HDRI arka plan geçişi. info: viewmat_glsl.env_setup'ın döndürdüğü 'bg' sözlüğü (None = çizme)."""
 
@@ -80,18 +100,18 @@ class Manager(object):
     def active(self):
         return self.info is not None and not self.err
 
-    def _res(self, ctx):
+    def _res(self, ctx, sky=False):
         import numpy as np
         from PySide6.QtOpenGL import QOpenGLShaderProgram, QOpenGLShader, QOpenGLBuffer
-        key = id(ctx)
+        key = (id(ctx), bool(sky))
         r = self.ctx.get(key)
         if r is None:
             pr = QOpenGLShaderProgram()
             pr.addShaderFromSourceCode(QOpenGLShader.Vertex, _VS)
-            pr.addShaderFromSourceCode(QOpenGLShader.Fragment, _FS)
+            pr.addShaderFromSourceCode(QOpenGLShader.Fragment, _FS_SKY if sky else _FS)
             pr.bindAttributeLocation("p", 0)
             if not pr.link():
-                raise RuntimeError("HDRI arka plan programı: %s" % pr.log())
+                raise RuntimeError("Arka plan programı: %s" % pr.log())
             quad = QOpenGLBuffer(QOpenGLBuffer.VertexBuffer)
             quad.create()
             quad.bind()
@@ -102,8 +122,9 @@ class Manager(object):
             self.ctx[key] = r
         return r
 
-    def render(self, state, unit):
-        """Çizim sırasında (GL bağlamı etkin, HDRI dokusu 'unit' biriminde bağlı). state: Coin eylem durumu."""
+    def render(self, state, unit, aux_unit=None):
+        """Çizim sırasında (GL bağlamı etkin, HDRI dokusu 'unit', gökyüzü tablosu 'aux_unit' biriminde bağlı).
+        state: Coin eylem durumu. info["kind"] == "sky": HDRI yok, yerleşik gökyüzü gradyanı çizilir."""
         if not self.active():
             return
         import numpy as np
@@ -123,7 +144,8 @@ class Manager(object):
                 tx, ty = 1.0 / max(abs(P[0][0]), 1e-12), 1.0 / max(abs(P[1][1]), 1e-12)
             inf = self.info
             f = ctx.functions()
-            r = self._res(ctx)
+            sky = inf.get("kind") == "sky"
+            r = self._res(ctx, sky)
             depth_on, blend_on, cull_on = f.glIsEnabled(_GL_DEPTH_TEST), f.glIsEnabled(_GL_BLEND), f.glIsEnabled(_GL_CULL_FACE)
             act = int(f.glGetIntegerv(_GL_ACTIVE_TEXTURE))
             f.glDisable(_GL_DEPTH_TEST)
@@ -135,7 +157,10 @@ class Manager(object):
             r["quad"].bind()
             pr.enableAttributeArray(0)
             pr.setAttributeBuffer(0, _GL_FLOAT, 0, 2)
-            pr.setUniformValue1i("env", int(unit))          # örnekleyici: tamsayı (setUniformValue int için float seçebiliyor)
+            if sky:
+                pr.setUniformValue1i("aux", int(aux_unit))
+            else:
+                pr.setUniformValue1i("env", int(unit))      # örnekleyici: tamsayı (setUniformValue int için float seçebiliyor)
             pr.setUniformValue("camR", float(R[0]), float(R[1]), float(R[2]))
             pr.setUniformValue("camU", float(U[0]), float(U[1]), float(U[2]))
             pr.setUniformValue("camF", float(F[0]), float(F[1]), float(F[2]))
