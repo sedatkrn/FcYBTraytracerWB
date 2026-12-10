@@ -1,6 +1,13 @@
 # Değişiklik geçmişi / Changelog
 
 ```
+v1.8.4 (2026-12-10):
+
+- **Düzeltme: görünümde yansımalı / eğri yüzeylerde çizgi (dikiş) görünmesi.** Yansıma sondasının atlası ("aux" dokusu) mipmap'li (`LinearMipMapLinear`) bağlanıyordu, ama atlasın UV'si yön vektörüne göre dallanarak (hangi küp yüzü) hesaplanıyor: komşu ekran pikselleri yüz değiştirince UV sıçrıyor, GPU'nun otomatik LOD türevi bunu çok büyük bir değişim sanıp bulanık bir mip seçiyor ve küp yüzü sınırlarında yansımalı yüzeyleri boydan boya kesen çizgiler çıkıyordu (Godot test küresinde de aynısı vardı). Mip kapatıldı (`Linear`, en yüksek LOD 0). Çevrimdışı render etkilenmiyor.
+- **Yeni: görünümde yerleşik gökyüzü / preset gradyanı arka planı.** HDRI arka planı yalnız HDRI'ye özeldi; artık "HDRI arka planda görünsün" kapalıyken (ya da ortam kapalıyken) Render panelindeki gökyüzü renk geçişi (preset ya da kendi anahtarların) ekranı kaplayan dörtgenle arkaya çiziliyor; render ile aynı pozlama ve ton eşlemesi.
+- **Yeni: yerleşik gökyüzü modunda, kutu kapalıyken ışık ve yansımalar da preset gradyanından geliyor** (hazır gökyüzü haritası yerine); arka planla aynı gökyüzü. Şiddet: "Gökyüzü ışığı", 0 ise ortam şiddeti.
+- **Düzeltme: Render panelinden ortam / gökyüzü preset'i değişince görünüm yenilenmiyordu.** Panel ayarları yalnız "Render"e basınca yazıyordu. Artık gökyüzü editörü, preset menüsü, ortam türü, şiddet / dönüş / ışın, arka plan-aydınlat-yansıt-güneş kutuları, ufuk sisi ve gökyüzü ışığı değişince ayarlar hemen yazılıyor ve açık önizleme yenileniyor.
+
 v1.8.3 (2026-12-06):
 
 - **Görünümde HDRI arka planı (yeni `viewbg.py`).** Malzeme önizlemesi HDRI'yi şimdiye kadar yalnız aydınlatmada (SH9) ve yansımalarda kullanıyordu; arka planda FreeCAD'in kendi gri / gradyan zemini kalıyordu. Artık nesnelerden önce ekranı kaplayan bir dörtgenle HDRI görünümün arkasına çiziliyor: derinliğe yazmaz, yalnız ana geçişte çizilir (aynalı ve gecikmiş saydamlık geçişlerinde değil). Yansımaların okuduğu dokuyu aynı boylam / enlem eşlemesiyle ve aynı ENV_ROT / yoğunluk / pozlama / ton eşlemesiyle okuduğu için arka plan hem yansımalarla hem render ile birebir hizalı (doğrulama: aynı yönler için Python'daki render hesabıyla karşılaştırıldı, renkler tutuyor). Ortografik kamerada render'ın arka planı tek renktir (ışınlar paralel); görünümde bu işe yaramadığı için 45 derecelik sanal bir perspektifle çiziliyor. Yeni anahtar: Görünüm Ayarları > "HDRI arka planda görünsün". Yalnız Render panelinde HDRI seçili ve "Arka planda göster" açıkken çizilir, yani render'da çıkmayacaksa görünümde de çıkmaz. Sınır: FreeCAD'in "Save picture" komutu gölgelendiricileri çalıştırmadığı için oradan alınan görüntülerde arka plan çıkmaz.
