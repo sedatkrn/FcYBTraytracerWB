@@ -551,8 +551,17 @@ def env_setup(doc, center, S=None, shadow=None, probe=None, bg=False, env_tex=10
         env = envmap.get_env(S)
     except Exception:
         env = None
-    sky_on = env is None and float(getattr(S, "SKY_LIGHT", 0.0)) > 0.0
-    env_i = (float(S.SKY_LIGHT) if sky_on else float(S.ENV_INTENSITY)) if (env is not None or sky_on) else 0.0
+    # Yerleşik gökyüzü modu + "HDRI arka planda görünsün" kapalı: ortam (ışık / yansıma) hazır gökyüzü haritası yerine
+    # panelde seçili preset gradyanından gelir (arka planla aynı gökyüzü).
+    force_sky = env is not None and str(getattr(S, "ENV_MODE", "")) == "sky" and not bg
+    if force_sky:
+        env = None
+    sky_on = (env is None and float(getattr(S, "SKY_LIGHT", 0.0)) > 0.0) or force_sky
+    if force_sky and float(getattr(S, "SKY_LIGHT", 0.0)) <= 0.0:
+        sky_i = float(S.ENV_INTENSITY)
+    else:
+        sky_i = float(getattr(S, "SKY_LIGHT", 0.0))
+    env_i = (sky_i if sky_on else float(S.ENV_INTENSITY)) if (env is not None or sky_on) else 0.0
     env_rot = float(S.ENV_ROT)
     env_light = (env is not None or sky_on) and (sky_on or bool(S.ENV_LIGHT))
     env_refl = env is not None and bool(S.ENV_REFLECT)
@@ -603,7 +612,7 @@ def env_setup(doc, center, S=None, shadow=None, probe=None, bg=False, env_tex=10
         tm_ = str(getattr(S, "TONEMAP", "none"))
         bg_info = dict(rot=env_rot / 360.0, ei=env_i, exposure=float(getattr(S, "EXPOSURE", 1.0)),
                        tm=2.0 if tm_ == "aces" else (1.0 if tm_ == "soft" else 0.0))
-    elif bool(bg) and env is None:
+    elif env is None or not bg:      # HDRI/ortam arka planı gösterilmiyorsa: preset gökyüzü gradyanı
         # HDRI yok: render'daki gibi birincil ışının ıskaladığı yerde gökyüzü gradyanı (yerleşik gökyüzü / arka plan
         # ön ayarı, SKY_GRADIENT ya da BG_TOP / BG_BOTTOM) görünür; aynı tablo (aux dokusu) yansımaları da besler.
         tm_ = str(getattr(S, "TONEMAP", "none"))

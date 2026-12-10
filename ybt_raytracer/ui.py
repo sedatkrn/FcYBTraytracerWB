@@ -622,7 +622,7 @@ def main(lang=None):
         finally:
             sg_busy[0] = False
     sg = _sg.make_editor(QtGui, QtCore, S.SKY_GRADIENT or _sg.from_two(S.BG_TOP, S.BG_BOTTOM),
-                         on_select=lambda: sg_sync_fields(), on_change=lambda: sg_sync_fields())
+                         on_select=lambda: sg_sync_fields(), on_change=lambda: (sg_sync_fields(), live_env()))
     sg.smooth = "linear" if str(S.SKY_SMOOTH) == "linear" else "hermite"
     sg.setToolTip(T("Gökyüzü renk geçişi: alt = ufuk, üst = tepe nokta. Tıkla = anahtar ekle, sürükle = taşı, sağ tık = sil."))
     cb_spre = QtGui.QComboBox()
@@ -1971,6 +1971,24 @@ def main(lang=None):
         g["AA"] = 0 if cb_aa.currentIndex() == 0 else cb_aa.currentIndex() + 1
         g["USE_FC_LIGHTS"] = ck_fc.isChecked()
         g["LIGHT_MODE"] = "legacy" if ck_leg.isChecked() else "objects"
+
+    def live_env(*_a):
+        """Ortam / gökyüzü ayarı değişince ayarları hemen yaz, açık "Görünümde Malzemeler" önizlemesi yenilensin."""
+        if state["busy"]:
+            return
+        try:
+            from . import viewmat as _vm
+            if not _vm._st.get("on"):
+                return
+            apply_all()
+            _vm._schedule(120)
+        except Exception as ex:
+            FreeCAD.Console.PrintWarning("RayTrace: canli ortam: %s\n" % ex)
+    for _w in (sp_ei, sp_er, sp_en, ck_ebg, ck_eli, ck_ere, ck_esu, ck_ekl, cb_env, sp_hz, sp_skl, cb_ssm):
+        for _sig in ("valueChanged", "toggled", "currentIndexChanged"):
+            if hasattr(_w, _sig):
+                getattr(_w, _sig).connect(live_env)
+                break
 
     def do_render(*_a):
         if state["busy"]:
