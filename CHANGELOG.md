@@ -1,6 +1,10 @@
 # Değişiklik geçmişi / Changelog
 
 ```
+Yayınlanmadı (main):
+
+- **Düzeltme: görünümde tek nesnenin yansıması açılıştan hemen sonra kararıyordu.** Yansıma sondası sahnenin ortasından pişiyor; tek nesneli sahnede bu nokta nesnenin içinde kaldığı için yüzey gökyüzü yerine kendi karanlık içini yansıtıyordu (altın malzemede belirgin). Sonda noktasını içine alan kapalı gövdeler (nesne başına sarım sayısı ile bulunur) artık pişirmeye girmiyor. İçi boş oda / ev etkilenmez. Işın izleyici render'ı değişmedi.
+
 v1.8.4 (2026-12-10):
 
 - **Düzeltme: görünümde yansımalı / eğri yüzeylerde çizgi (dikiş) görünmesi.** Yansıma sondasının atlası ("aux" dokusu) mipmap'li (`LinearMipMapLinear`) bağlanıyordu, ama atlasın UV'si yön vektörüne göre dallanarak (hangi küp yüzü) hesaplanıyor: komşu ekran pikselleri yüz değiştirince UV sıçrıyor, GPU'nun otomatik LOD türevi bunu çok büyük bir değişim sanıp bulanık bir mip seçiyor ve küp yüzü sınırlarında yansımalı yüzeyleri boydan boya kesen çizgiler çıkıyordu (Godot test küresinde de aynısı vardı). Mip kapatıldı (`Linear`, en yüksek LOD 0). Çevrimdışı render etkilenmiyor.

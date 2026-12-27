@@ -85,6 +85,39 @@ def busy():
     return t is not None and t.is_alive()
 
 
+_TRI_ARR = ("tri", "colors", "alpha", "mid", "oid", "n_unit", "N", "A", "B", "v0N", "v0A", "v0B")
+
+
+def _enclosing(sc, C):
+    """C noktasını (dünya) İÇİNE alan kapalı nesnelerin oid'leri: nesne başına sarım sayısı (katı açı toplamı / 4 pi).
+
+    Kapalı gövdenin malzemesinin içinde +-1, dışında ve iç boşluğunda (içi oyuk oda / ev) 0; açık yüzeylerde kesirli."""
+    p = np.asarray(sc.tri, dtype=np.float64) - (np.asarray(C, dtype=np.float64) - sc.center)
+    a, b, c = p[:, 0], p[:, 1], p[:, 2]
+    la, lb, lc = (np.sqrt((x * x).sum(1)) for x in (a, b, c))
+    num = (a * np.cross(b, c)).sum(1)
+    den = la * lb * lc + (a * b).sum(1) * lc + (b * c).sum(1) * la + (c * a).sum(1) * lb
+    om = 2.0 * np.arctan2(num, den)
+    m = sc.oid >= 0
+    if not m.any():
+        return np.zeros(0, dtype=np.int64)
+    w = np.bincount(sc.oid[m], weights=om[m]) / (4.0 * np.pi)
+    return np.flatnonzero(np.abs(w) > 0.5)
+
+
+def _without(sc, oids):
+    """Sahnenin, verilen nesneler çıkarılmış sığ kopyası (merkez ve ölçek aynı kalır; özgün sahne değişmez)."""
+    import copy
+    keep = ~np.isin(sc.oid, oids)
+    out = copy.copy(sc)
+    for k in _TRI_ARR:
+        setattr(out, k, getattr(sc, k)[keep])
+    out.count = int(keep.sum())
+    for k in ("_cache", "_sort_ctx", "_obj_bounds"):      # özgün üçgen sırasına bağlı önbellekler
+        out.__dict__.pop(k, None)
+    return out
+
+
 def _bake(sc, lights, C, lo, hi, S, sig):
     from . import render as R
     ns = types.SimpleNamespace(**{k: getattr(S, k) for k in dir(S) if not k.startswith("__")})
@@ -108,11 +141,19 @@ def _bake(sc, lights, C, lo, hi, S, sig):
     R.S = ns
     try:
         F = FACE
+        # Sonda noktası kapalı bir gövdenin içine düşerse (tek nesneli sahnede hep böyle) o gövde her yönü kapatır ve
+        # yüzeyler gökyüzü yerine gövdenin karanlık içini yansıtır: böyle nesneler pişirmeye girmez.
+        inside = _enclosing(sc, C)
+        if len(inside):
+            sc = _without(sc, inside)
+        empty = sc.count == 0                             # geriye nesne kalmadı: her yön gökyüzü (alfa 0)
         BGK = (0.3711, 0.1953, 0.5273)
         glassy = bool(getattr(S, "GLASS", False)) and bool(np.any(np.asarray(sc.alpha) < 0.999))
         rgb = np.zeros((2 * F, 3 * F, 3))
         al = np.zeros((2 * F, 3 * F))
         for i, (f, u) in enumerate(_AXES):
+            if empty:
+                break
             cam = dict(pos=np.array(C, float), fwd=f, up=u, persp=True, size=np.pi / 2.0)
             if not glassy:
                 # saydam yüzey yok: alfa ikili. Tek render, arka plan sahnede olmayan bir renk; piksel arka plana eşitse alfa 0
