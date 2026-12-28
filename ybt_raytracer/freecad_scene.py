@@ -229,6 +229,20 @@ def _vo_colors(vo, nfaces):
     return (0.8, 0.8, 0.8), None, "varsayılan"
 
 
+def _array_inner(tgt):
+    """Bağlantılı dizi (Draft Array, Link'li): kopyalar asıl parçanın rengiyle çizilir, dizinin kendi rengi ekranda
+    görünmez. Döner (parça, parçanın hedefi, kopya sayısı) ya da None."""
+    try:
+        b = getattr(tgt, "Base", None)
+        if b is None or not tgt.hasExtension("App::LinkBaseExtension") or getattr(tgt, "LinkedObject", None) is not None:
+            return None
+        if getattr(tgt.ViewObject, "OverrideMaterial", False):
+            return None
+        return b, (b.getLinkedObject(True) or b), max(1, int(getattr(tgt, "Count", 1) or 1))
+    except Exception:
+        return None
+
+
 def _display_colors(o, tgt, nfaces):
     """
     Ekranda görünen rengi bul. Döner (taban_renk, yüz_başına_renk_listesi | None, kaynak_etiketi).
@@ -240,6 +254,11 @@ def _display_colors(o, tgt, nfaces):
             lvo = o.ViewObject
             if lvo is not None and getattr(lvo, "OverrideMaterial", False):
                 return _rgb(lvo.ShapeMaterial.DiffuseColor), None, "link-override"
+        inn = _array_inner(tgt)
+        if inn is not None:
+            nf = nfaces // inn[2]
+            base, dc, how = _display_colors(inn[0], inn[1], nf)
+            return base, (list(dc) * inn[2] if dc and nf * inn[2] == nfaces else None), "dizi:" + how
         src = tgt
         if _is_body(src) and getattr(src, "Tip", None) is not None:
             src = src.Tip                                 # Body rengi Tip özelliğinden gelir
@@ -258,6 +277,11 @@ def _display_opacity(o, tgt, nfaces):
     Kaynaklar: ViewObject.Transparency (0..100) ve ShapeAppearance[i].Transparency (0..1).
     """
     try:
+        inn = _array_inner(tgt)
+        if inn is not None:
+            nf = nfaces // inn[2]
+            base, per = _display_opacity(inn[0], inn[1], nf)
+            return base, (list(per) * inn[2] if per and nf * inn[2] == nfaces else None)
         src = tgt
         if _is_body(src) and getattr(src, "Tip", None) is not None:
             src = src.Tip

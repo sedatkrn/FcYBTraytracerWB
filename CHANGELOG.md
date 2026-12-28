@@ -5,6 +5,7 @@ Sonraki sürüm (henüz yayınlanmadı):
 
 - **Yeni malzeme grupları: Değerli taş (36) ve Kuyumcu metali (16).** Yakut, safir, zümrüt, ametist, akik (4 renk), firuze, lapis, malakit, opal, inci, Oltu taşı...; altın 24 / 22 / 18 / 14 ayar, rose, kırmızı, beyaz, yeşil, saten, kumlu, dövme, varak ve antik altın, platin, rodyum, oksitli gümüş. Toplam 202 -> 253. "Elmas" Cam / sıvı grubundan Değerli taş grubuna geçti (adı ve tanımı aynı).
 - **Yeni malzeme değeri: "Renk filtresi (color filter)".** Saydam cisimden geçen ışık malzemenin rengine boyanır; yakut ve safir renkli plastik gibi değil, içten renkli görünür. Işın izleyicide ve görünümde çalışır. Varsayılanı 0: eski malzemelerin görüntüsü değişmez.
+- **Düzeltme: Array (bağlantılı dizi) nesnesine atanan malzeme görünümde çıkmıyordu.** Malzeme atanıyor ve render'da çıkıyordu; görünüm ise parçanın rengini seçim vurgusu sanıp malzemenin üstünü boyuyordu. Ayrıca malzemesiz Array render'da ekrandaki rengi yerine camgöbeği çıkıyordu; renk ve saydamlık artık dizinin asıl parçasından okunuyor.
 - **Yeni: Hakkında penceresi.** Render panelinin sağ üst köşesindeki "i" düğmesi: sürüm, GitHub / hata bildirme bağlantıları, bu bilgisayarda numba / OpenCL / Blender durumu ve hata bildirirken yapıştırmak için "Bilgileri kopyala".
 - **Yeni prosedürel desen: Akik kuşakları** (iç içe kapanan kuşaklar).
 - **Düzeltme: fraktal, türbülans ve damar desenleri uzakta ve eğik yüzeyde koyu renge dönüyordu** (nesnenin kenarında koyu halka). Artık desenin ortalama rengine yumuşuyor; render ve görünüm aynı.
