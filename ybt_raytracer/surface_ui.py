@@ -26,6 +26,7 @@ _PARAMS = [  # (anahtar, etiket, alt, üst, ipucu)
     ("lum", "Kendi ışığı (luminosity)", 0.0, 1.0, "Işıktan bağımsız parlama"),
     ("coat", "Vernik (clearcoat)", 0.0, 1.0, "Yüzeyde ince, keskin yansıtan şeffaf katman (araba boyası, lake). Yerleşik motorda ve Cycles/Godot köprüsünde görünür"),
     ("absorb", "Cam emilimi", 0.0, 1.0, "Işık camın içinde ilerledikçe renklenir Yerleşik motorda ince kabuk yaklaşımı (kalınlığa bakmaz), Cycles'ta gerçek kalınlıkla"),
+    ("tint", "Renk filtresi (color filter)", 0.0, 1.0, "Saydam cisimden geçen ışık malzemenin rengine boyanır (yakut, safir, renkli cam); 0 = renksiz geçer"),
 ]
 
 

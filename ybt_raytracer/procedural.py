@@ -29,12 +29,13 @@ TYPES = [
     ("plate", "Baklava sac"),
     ("lines", "Düz çizgiler"),
     ("thinveins", "İnce damarlar"),
+    ("agate", "Akik kuşakları"),
 ]
 TYPE_KEYS = tuple(k for k, _n in TYPES)
 # iki boyutlu desenler: "her yüze kendi düzleminden" (pauto) seçilince düzlem yüzün baskın ekseninden gelir
 FLAT = ("grid", "dots", "bricks", "streaks", "weave", "tiles", "hexagons", "planks", "knurl", "plate")
 _FINE = {"cells": 6.0, "cracks": 8.0, "bumps": 6.0, "streaks": 4.0, "weave": 8.0, "tiles": 12.0, "hexagons": 12.0, "planks": 10.0,
-         "knurl": 8.0, "plate": 10.0, "lines": 8.0, "thinveins": 14.0}
+         "knurl": 8.0, "plate": 10.0, "lines": 8.0, "thinveins": 14.0, "agate": 4.0}
 
 
 def bump_div(ptype, q):
@@ -102,7 +103,9 @@ def _fbm(p, octaves, gain, seed, foot, mode):
         norm += amp * fade
         amp *= gain
         fr *= 2.0
-    return acc / np.maximum(norm, 1e-9)
+    # en kaba katman da sönerken sıfıra (koyu renge) değil desenin ortalamasına yaklaş (uzak ve eğik yüzeyde kararma olmasın)
+    mean = {"turb": 0.374, "ridge": 0.633}.get(mode, 0.5)
+    return mean + (acc / np.maximum(norm, 1e-9) - mean) * np.minimum(norm * 4.0, 1.0)
 
 
 def _voronoi(p, seed):
@@ -163,6 +166,9 @@ def _pattern(ptype, p, U, V, X, stripes, octv, gain, seed, foot):
         return mean + (v - mean) * fade
     if ptype == "lines":                                         # eksen boyunca sıralı düz çizgiler (3B baskı katmanı, oluk)
         return 0.5 + 0.5 * np.cos(2.0 * np.pi * X * stripes) * fade
+    if ptype == "agate":                                         # yumuşak gürültünün eş yükselti çizgileri: iç içe kapanan kuşaklar (akik, malakit)
+        t = _fbm(p, octv, gain, seed, foot, "fract")
+        return 0.5 + 0.5 * np.sin(2.0 * np.pi * t * stripes) * fade
     if ptype == "thinveins":                                     # bükülmüş gürültünün sıfır çizgisi: ince, dallanan mermer damarı
         t = _fbm(p * stripes * 1.3, octv, 0.55, seed + 7, foot * stripes * 1.3, "fract") - 0.5
         a = p * stripes + (t * 2.2)[:, None] * np.array([1.0, 0.7, -0.6])

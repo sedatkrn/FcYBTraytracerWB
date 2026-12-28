@@ -13,6 +13,7 @@ Bir malzeme sözlüğü:
   lum     0..1   kendi ışığı (parlama, ışıktan bağımsız)
   coat    0..1   vernik (clearcoat): üstte ince, parlak, keskin yansıtan şeffaf katman (yerleşik motor, Cycles ve Godot köprüsü)
   absorb  0..1   cam emilimi: ışık camın içinde yol aldıkça renklenir/koyulaşır (Cycles: gerçek kalınlık; yerleşik motor: ince kabuk yaklaşımı)
+  tint    0..1   iç renk: saydam cisimden geçen ışık her giriş/çıkışta malzemenin rengine boyanır (değerli taş); Cycles geçen ışığı zaten boyar
   tex_layers {kanal: [katman, ...]}  kanal başına doku katmanları (alttan üste). Kanallar: color, diffuse, spec, gloss, refl, transp, lum, bump, normal (normal map: RGB görüntü; Cycles/Godot köprüsü, yerleşik motor henüz yok).
               Katman: type "image"|"proc", name, on, opacity 0..1, blend, invert + görüntü (tex, tex_scale, tex_proj, tex_axis, tex_s*, tex_p*,
               tex_r*, tex_world) ya da prosedürel (ptype, pvalue, pfreq, ppower, pcontrast, pstripes, pseed, pcolor1, pcolor2) alanları.
@@ -30,7 +31,7 @@ PROP = "YBTMaterial"
 INC_PROP = "YBTInclude"
 
 DEFAULT = dict(color=None, diffuse=1.0, spec=0.30, gloss=0.28, metal=0.0, refl=0.0, transp=0.0, ior=1.0, lum=0.0,
-               coat=0.0, absorb=0.0, bump_height=1.0, bump_lo=0.0, bump_hi=1.0, tex_layers={})
+               coat=0.0, absorb=0.0, tint=0.0, bump_height=1.0, bump_lo=0.0, bump_hi=1.0, tex_layers={})
 KEYS = tuple(DEFAULT.keys())
 CHANNELS = ("color", "diffuse", "spec", "gloss", "refl", "transp", "lum", "bump", "normal")
 GRAY_CHANNELS = CHANNELS[1:]
@@ -38,7 +39,7 @@ BLENDS = (("normal", "Normal"), ("add", "Toplamsal"), ("sub", "Çıkarmalı"), (
           ("diff", "Fark"), ("screen", "Ekran"), ("max", "Açık olan"), ("min", "Koyu olan"))
 BLEND_KEYS = tuple(k for k, _n in BLENDS)
 PROC_KEYS = ("turbulence", "fractal", "veins", "marble", "wood", "checker", "grid", "dots", "bricks", "ripples", "cells", "cracks", "bumps", "streaks",
-             "weave", "tiles", "hexagons", "planks", "knurl", "plate", "lines", "thinveins")
+             "weave", "tiles", "hexagons", "planks", "knurl", "plate", "lines", "thinveins", "agate")
 # katman alanları (hem görüntü hem prosedürel katman bunların hepsini taşır; kullanılmayanlar yok sayılır)
 LAYER_DEFAULT = dict(type="image", name="", on=True, opacity=1.0, blend="normal", invert=False,
                      tex="", tex_scale=0.0, tex_proj="cubic", tex_axis=2, tex_sx=1.0, tex_sy=1.0, tex_sz=1.0,
@@ -225,7 +226,7 @@ CATEGORIES = [
     ("Metal", ["Krom", "Çelik (fırçalı)", "Çelik (cilalı)", "Paslanmaz çelik", "Dökme demir", "Fırçalı çelik (dokulu)", "Alüminyum",
                "Eloksal (siyah)", "Eloksal (mavi)", "Eloksal (kırmızı)", "Altın", "Gümüş", "Bakır", "Pirinç", "Bronz", "Titanyum",
                "Kurşun", "Pas"]),
-    ("Cam / sıvı", ["Cam", "Cam (yeşilimsi)", "Cam (füme)", "Cam (mavi)", "Buzlu cam", "Akrilik (şeffaf)", "Su", "Elmas"]),
+    ("Cam / sıvı", ["Cam", "Cam (yeşilimsi)", "Cam (füme)", "Cam (mavi)", "Buzlu cam", "Akrilik (şeffaf)", "Su"]),
     ("Doğal / yapı", ["Ahşap (cilalı)", "Ahşap (dokulu)", "Mermer (dokulu)", "Travertin", "Beton", "Tuğla", "Taş kaplama",
                       "Terrakota", "Sıva", "Çakıl", "Seramik", "Porselen"]),
     ("Mimari", ['Granit (gri)', 'Granit (bej)', 'Granit (mavi inci)', 'Granit (siyah)', 'Granit (kırmızı)', 'Granit (yeşil)', 'Mermer (Carrara)', 'Mermer (Botticino)', 'Mermer (krem)', 'Mermer (gri)', 'Mermer (rosso)', 'Mermer (yeşil)', 'Kalker', 'Kumtaşı', 'Travertin (gümüş)', 'Kaba taş (kale)', 'Kesme taş', 'Dere taşı', 'Taş (düz)', 'Tuğla (eski)', 'Tuğla (yeni)', 'Tuğla (beyaz)', 'Beton (düz)', 'Beton (dökme)', 'Beton (açık gri)', 'Sıva (kırmızı)', 'Sıva (sarı)', 'Sıva (güneybatı)', 'Stuko', 'Sıva (dokulu beyaz)', 'Cephe kaplama (sedir)', 'Cephe kaplama (koyu)', 'Cephe kaplama (açık)', 'Kütük duvar', 'Ahşap (dişbudak)', 'Ahşap (maun)', 'Ahşap (akçaağaç)', 'Ahşap (meşe, koyu)', 'Ahşap (meşe, açık)', 'Ahşap (çam)', 'Ahşap (ceviz)', 'Ahşap (karaağaç)', 'Parke (1)', 'Parke (2)', 'Tahta döşeme', 'Seramik karo', 'Karo (gri)', 'Karo (açık kahve)', 'Karo (kırmızı)', 'Mozaik', 'Karo (beyaz)', 'Karo (mavi)', 'Kiremit', 'Çatı kaplama (kiremit 2)', 'Çatı kaplama (gri)', 'Çatı (sedir tahta)', 'Çatı (terrakota)', 'Bakır sac (eskimiş)', 'Çinko sac', 'Oluklu sac', 'Asfalt', 'Toprak', 'Kesme taş kaldırım', 'Tuğla yaya yolu', 'Halı (gri)', 'Deri (kahverengi)', 'Kumaş', 'Çim']),
@@ -414,7 +415,7 @@ def normalize(d):
             out[k] = d[k]
     c = out["color"]
     out["color"] = tuple(min(max(float(x), 0.0), 1.0) for x in c) if c else None
-    lim = dict(diffuse=(0, 1), spec=(0, 1), gloss=(0, 1), metal=(0, 1), refl=(0, 1), transp=(0, 1), ior=(1, 3), lum=(0, 1), coat=(0, 1), absorb=(0, 1),
+    lim = dict(diffuse=(0, 1), spec=(0, 1), gloss=(0, 1), metal=(0, 1), refl=(0, 1), transp=(0, 1), ior=(1, 3), lum=(0, 1), coat=(0, 1), absorb=(0, 1), tint=(0, 1),
                bump_height=(0, 20), bump_lo=(0, 1), bump_hi=(0, 1))
     for k, (lo, hi) in lim.items():
         out[k] = min(max(float(out[k]), lo), hi)

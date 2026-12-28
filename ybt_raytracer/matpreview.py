@@ -112,7 +112,10 @@ def render_thumb(mat, size=SIZE):
 # ------------------------------------------------------------------ önbellek
 def key_of(mat):
     """Tanımın özeti (dosya adı)."""
-    s = json.dumps(M.normalize(mat), sort_keys=True, ensure_ascii=False, default=list)
+    d = M.normalize(mat)
+    if not d.get("tint"):                        # sonradan eklenen alan: kullanılmıyorsa eski özetler (resimler) geçerli kalsın
+        d.pop("tint", None)
+    s = json.dumps(d, sort_keys=True, ensure_ascii=False, default=list)
     return hashlib.md5((_VER + s).encode("utf-8")).hexdigest()[:16]
 
 

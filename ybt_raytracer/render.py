@@ -724,7 +724,9 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
     coat_tab = np.array([0.0] + [float(m.get("coat", 0.0)) for m in mt_])          # vernik (clearcoat)
     absorb_tab = np.array([0.0] + [float(m.get("absorb", 0.0)) for m in mt_])      # cam emilimi
     has_mat = len(mt_) > 0
-    tint_on = has_mat and float(metal_tab.max()) > 0.0
+    trans_tab = np.array([0.0] + [float(m.get("tint", 0.0)) for m in mt_])         # iç renk: geçen ışık yüzey rengine boyanır
+    trans_on = has_mat and bool(S.GLASS) and float(trans_tab.max()) > 0.0
+    tint_on = has_mat and (float(metal_tab.max()) > 0.0 or trans_on)
     coat_on = has_mat and float(coat_tab.max()) > 0.0
     absorb_on = has_mat and bool(S.GLASS) and float(absorb_tab.max()) > 0.0
     # doku katmanları: malzeme indeksi (1 tabanlı, mid ile aynı) -> {kanal: [hazır katman, ...]} (alttan üste)
@@ -1446,8 +1448,11 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
                         Dt = Dt.copy()
                         Dt[rs] = _norm(Dn)
                         RPt = RPt & ~rs
+                Ct = None if RC is None else RC[hi][sel]
+                if trans_on:                                 # değerli taş: girişte ve çıkışta malzeme rengi
+                    Ct = Ct * (1.0 - trans_tab[mt[sel]][:, None] * (1.0 - np.minimum(albedo_raw[sel], 1.0)))
                 nxt.append((pix[hi][sel], P[sel] + Dt * eps, Dt, (W * wt)[sel],
-                            RN[hi][sel], RPt, RF[hi][sel], RL[hi][sel], None if RC is None else RC[hi][sel]))
+                            RN[hi][sel], RPt, RF[hi][sel], RL[hi][sel], Ct))
             if not nxt:
                 break
             pix = np.concatenate([q[0] for q in nxt])

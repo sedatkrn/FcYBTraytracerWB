@@ -154,7 +154,8 @@ float fbm(vec3 p, int oct, float gain, int seed, float foot, int mode){
     if (mode == 0) v = abs(v) * 1.7; else if (mode == 2) v = (1.0 - abs(v)) * (1.0 - abs(v)); else v = v * 0.5 + 0.5;
     acc += amp * fade * v; nrm += amp * fade; amp *= gain; fr *= 2.0;
   }
-  return acc / max(nrm, 1e-9);
+  float mean = mode == 0 ? 0.374 : (mode == 2 ? 0.633 : 0.5);
+  return mix(mean, acc / max(nrm, 1e-9), min(nrm * 4.0, 1.0));
 }
 """ % dict(GRAD=", ".join("vec3(%d.0, %d.0, %d.0)" % g for g in _GRAD))
 
@@ -183,6 +184,8 @@ float pat_cracks(vec3 p, vec2 q, float s, int oct, float gain, int seed, float f
 float pat_bumps(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
   float fd = pfade(ft * s); if (fd <= 0.0) return 0.6;
   float f = voronoi(p * s, seed).x; return mix(0.6, clamp(1.0 - 1.5 * f * f, 0.0, 1.0), fd); }
+float pat_agate(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  return 0.5 + 0.5 * sin(6.2831853 * fbm(p, oct, gain, seed, ft, 1) * s) * pfade(ft * s); }
 float pat_thinveins(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
   float fw = ft * s, t = fbm(p * s * 1.3, oct, 0.55, seed + 7, fw * 1.3, 1) - 0.5;
   vec3 a = p * s + t * 2.2 * vec3(1.0, 0.7, -0.6); float wd = 0.03 + 0.25 * gain;
@@ -1050,7 +1053,11 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
     ior = float(m.get("ior", 1.0) or 1.0)
     # kırılma: camın arkası düz değil, kırılan yönde görünür (render: kırılan ışın izlenir). Sonda varsa sahne,
     # yoksa ortam haritası o yönde örneklenir; örnek bulunamazsa cam eskisi gibi saydam kalır (arkası GL ile karışır).
-    if fl["glass"] and fl["refract"] and ior > 1.001 and (env.get("probe") or fl["env"]):
+    tn = min(max(float(m.get("tint", 0.0)), 0.0), 1.0) if fl["glass"] else 0.0     # iç renk (değerli taş)
+    henv = bool(fl["env"]) or tn > 0.0                    # iç renkte ortam haritası yoksa gökyüzü geçişi (envlook) kullanılır
+    if not (fl["refract"] and ior > 1.001):
+        ior = 1.0
+    if fl["glass"] and ((ior > 1.0 and (env.get("probe") or fl["env"])) or tn > 0.0):
         body.append("  vec3 tc = vec3(0.0); float tcov = 0.0;")
         body.append("  if (glass) {")
         body.append("    vec3 Td = refract(-V, N, %s);" % _f(1.0 / ior))
@@ -1063,6 +1070,8 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
         body.append("      vec3 dPa = abs(dFdx(P)) + abs(dFdy(P));")
         body.append("      float kap = length(dNa) / max(length(dPa), 1e-9);")   # ~ 1 / eğrilik yarıçapı
         body.append("      float bend = clamp(kap * %s, 0.0, 1.0);" % _f(max(diag, 1.0) * 0.03))
+        if tn > 0.0:                                      # iç renk: GL'in karıştırdığı arka plan boyanamaz, taşın içi hep kırılan ışıkla çizilir
+            body.append("      bend = max(bend, %s);" % _f(tn))
         body.append("      Td = normalize(mix(-V, normalize(Td), bend));")
         # Geçen ışık, yansımayla AYNI pürüzlülükte bulanıklaşır. Keskin okuma (seviye 0) iki soruna yol açıyordu:
         # pürüzlü camın arkası yansımasından daha net görünüyordu ve yukarıdaki eğrilik tahmini üçgen sınırlarında
@@ -1073,11 +1082,13 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
                         % ("glosslevel(glv)" if fl["env"] else "0.0"))
             body.append("      vec4 pt = pok ? probeblur(P, Td, trr) : vec4(0.0);")
             body.append("      tc = pt.rgb + (1.0 - pt.a) * %s; tcov = %s;"
-                        % ("envlook(Td, tlv)" if fl["env"] else "vec3(0.0)", "bend" if fl["env"] else "bend * pt.a"))
+                        % ("envlook(Td, tlv)" if henv else "vec3(0.0)", "bend" if henv else "bend * pt.a"))
         else:
             body.append("      tc = envlook(Td, glosslevel(glv)); tcov = bend;")
         body.append("    }")
         body.append("  }")
+        if tn > 0.0:                                      # render: girişte ve çıkışta birer kez
+            body.append("  { vec3 tt = 1.0 - %s * (1.0 - min(albraw, vec3(1.0))); tc *= tt * tt; }" % _f(tn))
         body.append("  float tfr = (1.0 - a) * (1.0 - R);")                 # geçen pay
         body.append("  float al = 1.0 - tfr * (1.0 - tcov);")
         body.append("  vec3 c = (surf * a * (1.0 - R) + rc * R + tc * tfr * tcov) / max(al, 1e-4);")

@@ -96,7 +96,115 @@ def _groups(m, p):
         d.update(kw)
         return m(**d)
 
+    def gem(col, ior, transp=0.94, **kw):
+        """Saydam, kesme taş: ışık içinde kırılır ve taşın rengine boyanır (tint)."""
+        d = dict(color=col, spec=1.0, gloss=0.97, refl=1.0, transp=transp, ior=ior, tint=1.0)
+        d.update(kw)
+        return m(**d)
+
+    def stone(col, *color, **kw):
+        """Opak, cilalı (kabaşon) taş."""
+        d = dict(color=col, spec=0.45, gloss=0.90, refl=0.04, coat=1.0, tex_layers=dict(color=list(color)) if color else {})
+        d.update(kw)
+        return m(**d)
+
+    def agate(dark, mid, light, seed=0, **kw):
+        """Akik: iç içe kapanan geniş renk kuşakları, üstünde ince açık/koyu çizgiler."""
+        r = dict(pfreq=2, ppower=0.35, pseed=seed)
+        return stone(mid, p("agate", pstripes=2.4, pcolor1=dark, pcolor2=mid, **r),
+                     p("agate", pstripes=6.5, pcontrast=35.0, pcolor1=g(0.0), pcolor2=light, blend="screen", opacity=0.55, **r),
+                     p("agate", pstripes=21.0, pcolor1=g(0.66), pcolor2=W, blend="mul", **r), **kw)
+
+    def gold(col, **kw):
+        d = dict(color=col, diffuse=0.28, spec=0.95, gloss=0.90, metal=1.0, refl=0.72)
+        d.update(kw)
+        return m(**d)
+
     return [
+        ("Değerli taş", "Gemstones", [
+            ("Elmas", None, None),
+            ("Pembe elmas", "Pink diamond", gem((1.00, 0.72, 0.82), 2.42)),
+            ("Yakut", "Ruby", gem((0.90, 0.06, 0.18), 1.77)),
+            ("Safir", "Sapphire", gem((0.14, 0.26, 0.90), 1.77)),
+            ("Zümrüt", "Emerald", gem((0.08, 0.74, 0.42), 1.58, tex_layers=dict(
+                transp=[p("fractal", pfreq=5, ppower=0.65, pcontrast=20.0, pcolor1=g(0.0), pcolor2=W, blend="mul", opacity=0.30)]))),
+            ("Ametist", "Amethyst", gem((0.66, 0.36, 0.90), 1.54)),
+            ("Akuamarin", "Aquamarine", gem((0.62, 0.92, 0.96), 1.58)),
+            ("Topaz (mavi)", "Topaz (blue)", gem((0.34, 0.76, 0.98), 1.62)),
+            ("Topaz (bal)", "Topaz (honey)", gem((0.99, 0.70, 0.36), 1.62)),
+            ("Sitrin", "Citrine", gem((1.00, 0.86, 0.34), 1.54)),
+            ("Zebercet (peridot)", "Peridot", gem((0.72, 0.90, 0.28), 1.67)),
+            ("Lal taşı (grena)", "Garnet", gem((0.66, 0.05, 0.10), 1.79)),
+            ("Turmalin (pembe)", "Tourmaline (pink)", gem((0.98, 0.42, 0.68), 1.63)),
+            ("Tanzanit", "Tanzanite", gem((0.40, 0.38, 0.94), 1.69)),
+            ("Dumanlı kuvars", "Smoky quartz", gem((0.58, 0.46, 0.36), 1.54)),
+            ("Pembe kuvars", "Rose quartz", gem((0.97, 0.74, 0.78), 1.54, 0.62, tex_layers=dict(
+                color=[p("fractal", pfreq=5, ppower=0.6, pcolor1=(0.93, 0.62, 0.68), pcolor2=(1.0, 0.86, 0.88))]))),
+            ("Kehribar", "Amber", gem((0.96, 0.60, 0.12), 1.54, 0.80, tex_layers=dict(
+                color=[p("fractal", pfreq=5, ppower=0.6, pcontrast=40.0, pcolor1=(0.84, 0.40, 0.04), pcolor2=(1.0, 0.76, 0.26))]))),
+            ("Ay taşı", "Moonstone", gem((0.80, 0.87, 0.98), 1.52, 0.50, lum=0.05, tex_layers=dict(
+                color=[p("fractal", pfreq=3, ppower=0.5, pcolor1=(0.60, 0.75, 0.98), pcolor2=(0.98, 0.98, 0.97))]))),
+            ("Akik (kırmızı)", "Agate (red)", agate((0.22, 0.02, 0.01), (0.62, 0.10, 0.04), (0.74, 0.48, 0.34), 1)),
+            ("Akik (mavi)", "Agate (blue)", agate((0.03, 0.10, 0.30), (0.22, 0.42, 0.70), (0.60, 0.70, 0.80), 4)),
+            ("Akik (yeşil)", "Agate (green)", agate((0.01, 0.15, 0.10), (0.12, 0.48, 0.32), (0.55, 0.72, 0.58), 6)),
+            ("Akik (gri)", "Agate (grey)", agate((0.20, 0.17, 0.16), (0.52, 0.48, 0.45), (0.72, 0.68, 0.62), 9)),
+            ("Oniks (siyah)", "Onyx (black)", stone((0.012, 0.012, 0.014), gloss=0.96)),
+            ("Firuze (turkuaz)", "Turquoise", stone((0.12, 0.62, 0.64),
+                p("fractal", pfreq=5, ppower=0.55, pcolor1=(0.06, 0.52, 0.56), pcolor2=(0.24, 0.76, 0.74)),
+                p("thinveins", pstripes=1.5, pfreq=5, ppower=0.12, pcolor1=W, pcolor2=(0.22, 0.13, 0.08), blend="mul"), coat=0.6, gloss=0.75)),
+            ("Lapis lazuli", "Lapis lazuli", stone((0.05, 0.12, 0.48),
+                p("fractal", pfreq=6, ppower=0.6, pcontrast=25.0, pcolor1=(0.02, 0.05, 0.30), pcolor2=(0.09, 0.22, 0.64)),
+                p("thinveins", pstripes=0.9, pfreq=7, ppower=0.05, pseed=11, pcolor1=g(0.0), pcolor2=(0.72, 0.54, 0.20), blend="add", opacity=0.75))),
+            ("Malakit", "Malachite", stone((0.04, 0.42, 0.26),
+                p("agate", pstripes=9.0, pfreq=2, ppower=0.3, pseed=2, pcolor1=(0.00, 0.17, 0.10), pcolor2=(0.10, 0.62, 0.38)),
+                p("agate", pstripes=31.0, pfreq=2, ppower=0.3, pseed=2, pcolor1=g(0.60), pcolor2=W, blend="mul"))),
+            ("Yeşim", "Jade", stone((0.20, 0.55, 0.32), p("fractal", pfreq=5, ppower=0.55, pcolor1=(0.10, 0.40, 0.21), pcolor2=(0.42, 0.74, 0.50)), lum=0.05)),
+            ("Kaplan gözü", "Tiger's eye", stone((0.50, 0.28, 0.08),
+                p("marble", pstripes=1.7, pfreq=2, ppower=0.35, tex_axis=2, pcolor1=(0.20, 0.08, 0.02), pcolor2=(0.86, 0.55, 0.16)),
+                p("marble", pstripes=6.0, pfreq=3, ppower=0.4, tex_axis=2, pcolor1=g(0.55), pcolor2=W, blend="mul"))),
+            ("Kan taşı", "Bloodstone", stone((0.05, 0.20, 0.13),
+                p("fractal", pfreq=5, ppower=0.6, pcolor1=(0.02, 0.12, 0.08), pcolor2=(0.09, 0.30, 0.19)),
+                p("thinveins", pstripes=1.8, pfreq=6, ppower=0.30, pseed=6, pcolor1=g(0.0), pcolor2=(0.62, 0.02, 0.01), blend="add"))),
+            ("Hematit", "Hematite", m(color=(0.17, 0.17, 0.19), diffuse=0.55, spec=0.90, gloss=0.90, metal=0.4, refl=0.24, coat=0.4)),
+            ("Mercan", "Coral", stone((0.86, 0.20, 0.13), p("fractal", pfreq=4, ppower=0.6, pcolor1=(0.78, 0.13, 0.08), pcolor2=(0.94, 0.30, 0.20)), coat=0.7, gloss=0.80)),
+            ("Oltu taşı", "Oltu stone (jet)", stone((0.030, 0.026, 0.024), coat=0.35, gloss=0.60, spec=0.35)),
+            ("Opal", "Opal", stone((0.90, 0.92, 0.94),
+                p("fractal", pfreq=4, ppower=0.5, pcolor1=(0.66, 0.78, 0.84), pcolor2=(0.90, 0.91, 0.90)),
+                p("cells", pstripes=9.0, pseed=2, pcontrast=50.0, pcolor1=(1.0, 0.55, 0.62), pcolor2=(0.55, 1.0, 0.80), blend="mul", opacity=0.45),
+                p("cells", pstripes=12.0, pseed=7, pcontrast=50.0, pcolor1=(0.45, 0.72, 1.0), pcolor2=(1.0, 0.95, 0.70), blend="mul", opacity=0.55), lum=0.08)),
+            ("İnci", "Pearl", stone((0.95, 0.91, 0.86), p("fractal", pfreq=2, ppower=0.5, pcolor1=(0.97, 0.84, 0.82), pcolor2=(0.93, 0.96, 0.90)), refl=0.12, gloss=0.62, spec=0.5, coat=0.5)),
+            ("İnci (siyah)", "Pearl (black)", stone((0.16, 0.17, 0.19), p("fractal", pfreq=2, ppower=0.5, pcolor1=(0.24, 0.13, 0.24), pcolor2=(0.11, 0.27, 0.25)), refl=0.18, gloss=0.62, spec=0.6, coat=0.5)),
+            ("Sedef", "Mother of pearl", stone((0.88, 0.88, 0.86),
+                p("agate", pstripes=4.0, pfreq=3, ppower=0.45, pcolor1=(0.95, 0.80, 0.86), pcolor2=(0.76, 0.93, 0.90)),
+                p("agate", pstripes=13.0, pfreq=3, ppower=0.45, pseed=4, pcolor1=g(0.86), pcolor2=W, blend="mul"), refl=0.12, gloss=0.80)),
+        ]),
+        ("Kuyumcu metali", "Jewellery metal", [
+            ("Altın (24 ayar)", "Gold (24K)", gold((1.00, 0.73, 0.22), refl=0.76)),
+            ("Altın (22 ayar)", "Gold (22K)", gold((1.00, 0.77, 0.33))),
+            ("Altın (18 ayar)", "Gold (18K)", gold((0.98, 0.81, 0.47))),
+            ("Altın (14 ayar)", "Gold (14K)", gold((0.94, 0.81, 0.56), refl=0.68)),
+            ("Rose altın", "Rose gold", gold((0.96, 0.69, 0.56))),
+            ("Kırmızı altın", "Red gold", gold((0.93, 0.57, 0.40))),
+            ("Beyaz altın", "White gold", gold((0.93, 0.91, 0.85), refl=0.76)),
+            ("Yeşil altın", "Green gold", gold((0.92, 0.85, 0.50))),
+            ("Altın (saten)", "Gold (satin)", gold((1.00, 0.77, 0.34), diffuse=0.55, spec=0.60, gloss=0.42, refl=0.38, bump_height=0.35,
+                                                  tex_layers=dict(bump=[p("fractal", pfreq=3, ppower=0.6, **_fine(0.05))]))),
+            ("Altın (kumlu)", "Gold (sandblasted)", gold((1.00, 0.76, 0.32), diffuse=0.75, spec=0.45, gloss=0.30, refl=0.20, bump_height=1.8,
+                                                        tex_layers=dict(bump=[p("fractal", pfreq=3, ppower=0.7, **_fine(0.08))]))),
+            ("Dövme altın", "Hammered gold", hammered((1.00, 0.76, 0.32), refl=0.60, bump_height=0.9)),
+            ("Altın varak", "Gold leaf", gold((1.00, 0.77, 0.32), diffuse=0.40, gloss=0.70, refl=0.50, bump_height=0.9, tex_layers=dict(
+                color=[p("cracks", pstripes=5.0, ppower=0.05, pcolor1=(0.42, 0.20, 0.08), pcolor2=W, blend="mul", opacity=0.6)],
+                bump=[p("fractal", pfreq=5, ppower=0.6, **_fine(0.5))]))),
+            ("Antik altın", "Antique gold", gold((0.86, 0.62, 0.26), diffuse=0.50, spec=0.70, gloss=0.66, refl=0.42, bump_height=0.4, tex_layers=dict(
+                color=[p("fractal", pfreq=6, ppower=0.55, pcontrast=8.0, pcolor1=(0.42, 0.32, 0.22), pcolor2=W, blend="mul")],
+                refl=[p("fractal", pfreq=6, ppower=0.55, pcontrast=8.0, pcolor1=g(0.3), pcolor2=W, blend="mul")],
+                bump=[p("fractal", pfreq=6, ppower=0.65, **_fine(0.5))]))),
+            ("Platin", "Platinum", gold((0.90, 0.90, 0.89), refl=0.74)),
+            ("Rodyum kaplama", "Rhodium plating", gold((0.95, 0.95, 0.97), diffuse=0.14, gloss=0.98, refl=0.86)),
+            ("Oksitli gümüş", "Oxidised silver", gold((0.72, 0.71, 0.70), diffuse=0.45, gloss=0.70, refl=0.48, bump_height=0.4, tex_layers=dict(
+                color=[p("fractal", pfreq=6, ppower=0.55, pcontrast=8.0, pcolor1=(0.26, 0.26, 0.30), pcolor2=W, blend="mul")],
+                bump=[p("fractal", pfreq=6, ppower=0.65, **_fine(0.5))]))),
+        ]),
         ("Prosedürel metal", "Procedural metal", [
             ("Fırçalı alüminyum", "Brushed aluminium", brushed((0.90, 0.91, 0.92))),
             ("Fırçalı pirinç", "Brushed brass", brushed((0.90, 0.74, 0.40))),
@@ -262,6 +370,9 @@ def extend(builtin, categories, m, p0):
             i = next((k for k, (c, _n) in enumerate(categories) if c == "Işık"), len(categories))
             categories.insert(i, (tr, cats[tr]))
         for name, ename, mat in items:
+            if mat is None:                               # tanımı materials.py'de; yalnız bu grupta listelenir
+                cats[tr].append(name)
+                continue
             EN[name] = ename
             builtin[name] = mat
             cats[tr].append(name)

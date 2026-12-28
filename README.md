@@ -74,7 +74,7 @@ Tezgâh listesinde kendi ikonu, araç çubuğu ve menüsüyle **YBT Raytracer** 
 | **Kamera**, **Kameradan Bak**, **Kamerayı Güncelle** | ağaçta kamera nesnesi, görüş piramidi, alan derinliği |
 | **Kamera / Işık Özellikleri** | seçili nesnenin ayar penceresi |
 | **Malzemeler** | yüzey ve doku düzenleyici |
-| **Malzeme Listesi** | 202 hazır malzeme, resimleriyle; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca atanır |
+| **Malzeme Listesi** | 253 hazır malzeme, resimleriyle; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca atanır |
 | **Görünümde Malzemeler** | 3B görünümde gerçek zamanlı GLSL önizleme (basılı kalan düğme) |
 | **Görünüm Ayarları** | önizlemenin makineye özgü anahtarları (gölge sayısı, yansıma, AO, HDRI arka planı ve çözünürlüğü) |
 | **Sahne Editörü** | zaman çizelgesi, hareket izleri, oynatma, video |
@@ -105,7 +105,7 @@ Aynı komutlar her tezgâhta *Macro* menüsünde ve araç çubuğunda da bulunur
 ### Malzeme ve doku
 - **Malzemeler (Surface) penceresi**: renk, diffuse, specular, glossiness, metal, yansıma, saydamlık, IOR, kendi ışığı (luminosity), bump, vernik; hazır kütüphane, kendi malzemelerin, kopyala/yapıştır, **boya kovası**
 - **LightWave tarzı Doku Düzenleyici**: her kanal için çok katmanlı doku (görüntü ya da prosedürel), blend modları, projeksiyon (küp / düzlemsel / silindirik / küresel), ölçek-konum-dönme, otomatik boyutlandır, döşeme (tekrar / ayna / **stokastik** — tekrarı gizler), katman önizlemesi
-- **22 prosedürel doku**: türbülans, fraktal, damar, ince damar, mermer, ahşap, dama, ızgara, nokta, tuğla, dalga, hücre, çatlak, çekiç izi, fırça izi, dokuma, karo, petek, kalas, tırtıl, baklava sac, düz çizgi
+- **23 prosedürel doku**: türbülans, fraktal, damar, ince damar, akik kuşağı, mermer, ahşap, dama, ızgara, nokta, tuğla, dalga, hücre, çatlak, çekiç izi, fırça izi, dokuma, karo, petek, kalas, tırtıl, baklava sac, düz çizgi
 - Doku nesnenin **yerel çerçevesinde** izdüşer: nesne dönünce doku da döner
 - **Önizlemede tıkla-seç**: render üzerinde bir parçaya tıklayın, malzeme listesinde seçilsin
 - **Benzer nesneler**: aynı şekle sahip kopyalar ×N olarak işaretlenir, tek hamlede malzeme atanır
@@ -333,7 +333,7 @@ An Assembly simulation or keyframes in the Scene Editor are rendered to **MP4 / 
 | **Camera**, **Look Through**, **Update Camera** | camera object, view frustum, depth of field |
 | **Camera / Light Properties** | property window of the selected object |
 | **Materials** | surface and texture editor |
-| **Material List** | 202 built-in materials with pictures; drag a picture onto a body in the 3D view to assign it |
+| **Material List** | 253 built-in materials with pictures; drag a picture onto a body in the 3D view to assign it |
 | **Materials in Viewport** | real-time GLSL preview in the 3D view (toggle button) |
 | **View Settings** | per-machine switches for the preview (shadow count, reflections, AO, HDRI background and resolution) |
 | **Scene Editor** | timeline, motion tracks, playback, video |
@@ -364,7 +364,7 @@ The same commands are also in the *Macro* menu and toolbar of every workbench.
 ### Materials and textures
 - **Materials (Surface) window**: colour, diffuse, specular, glossiness, metal, reflection, transparency, IOR, luminosity, bump, clearcoat; built-in library, your own materials, copy/paste, **paint bucket**
 - **LightWave-style Texture Editor**: multi-layer textures per channel (image or procedural), blend modes, projection (cubic / planar / cylindrical / spherical), scale-position-rotation, automatic sizing, tiling (repeat / mirror / **stochastic** — hides repetition), layer preview
-- **22 procedural textures**: turbulence, fractal noise, veins, thin veins, marble, wood, checker, grid, dots, bricks, ripples, cells, cracks, hammer marks, brush marks, weave, tiles, hexagons, planks, knurl, tread plate, straight lines
+- **23 procedural textures**: turbulence, fractal noise, veins, thin veins, agate bands, marble, wood, checker, grid, dots, bricks, ripples, cells, cracks, hammer marks, brush marks, weave, tiles, hexagons, planks, knurl, tread plate, straight lines
 - Textures project in the object's **local frame**: rotate the object and the texture rotates with it
 - **Click-to-select on the preview**: click a part in the render and it is selected in the material list
 - **Similar objects**: copies of the same shape are marked ×N, so one action assigns a material to all of them

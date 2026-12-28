@@ -1,6 +1,13 @@
 # Değişiklik geçmişi / Changelog
 
 ```
+Sonraki sürüm (henüz yayınlanmadı):
+
+- **Yeni malzeme grupları: Değerli taş (36) ve Kuyumcu metali (16).** Yakut, safir, zümrüt, ametist, akik (4 renk), firuze, lapis, malakit, opal, inci, Oltu taşı...; altın 24 / 22 / 18 / 14 ayar, rose, kırmızı, beyaz, yeşil, saten, kumlu, dövme, varak ve antik altın, platin, rodyum, oksitli gümüş. Toplam 202 -> 253. "Elmas" Cam / sıvı grubundan Değerli taş grubuna geçti (adı ve tanımı aynı).
+- **Yeni malzeme değeri: "Renk filtresi (color filter)".** Saydam cisimden geçen ışık malzemenin rengine boyanır; yakut ve safir renkli plastik gibi değil, içten renkli görünür. Işın izleyicide ve görünümde çalışır. Varsayılanı 0: eski malzemelerin görüntüsü değişmez.
+- **Yeni prosedürel desen: Akik kuşakları** (iç içe kapanan kuşaklar).
+- **Düzeltme: fraktal, türbülans ve damar desenleri uzakta ve eğik yüzeyde koyu renge dönüyordu** (nesnenin kenarında koyu halka). Artık desenin ortalama rengine yumuşuyor; render ve görünüm aynı.
+
 v1.9.0 (2026-12-28):
 
 - **Düzeltme: görünümde tek nesnenin yansıması açılıştan hemen sonra kararıyordu.** Yansıma sondası sahnenin ortasından pişiyor; tek nesneli sahnede bu nokta nesnenin içinde kaldığı için yüzey gökyüzü yerine kendi karanlık içini yansıtıyordu (altın malzemede belirgin). Sonda noktasını içine alan kapalı gövdeler (nesne başına sarım sayısı ile bulunur) artık pişirmeye girmiyor. İçi boş oda / ev etkilenmez. Işın izleyici render'ı değişmedi.
