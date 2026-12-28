@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import numpy as np
-from . import settings as S
+from .activeset import S
 
 
 # ============================ SAF NUMPY ÇEKİRDEK ============================

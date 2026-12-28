@@ -5,7 +5,8 @@ import numpy as np
 import os
 import sys
 import time
-from . import settings as S
+from . import activeset as _aset
+from .activeset import S
 from .materials import shininess as _shin
 from .i18n import T
 from . import envmap
@@ -547,7 +548,14 @@ class _SkyEnv(object):
         return np.stack([np.interp(nz, zs, tab[:, c]) for c in range(3)], 1)
 
 
-def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, tick=None, stage=None):
+def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, tick=None, stage=None, settings=None):
+    """Tek kare render (parametreler: `_render`). Ayarlar başta bir kez kopyalanır, render bitene dek değişmez.
+    settings: hazır ayar kopyası (activeset.snapshot); None = `settings` modülünün şu anki değerleri."""
+    with _aset.use(settings if settings is not None else _aset.snapshot()):
+        return _render(scene, cam, w, h, shadows, progress, tile, brute, tick, stage)
+
+
+def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, tick=None, stage=None):
     """
     cam: dict(pos, fwd, up, persp=bool, size=float)
          persp ise size = dikey bakış açısı (radyan), değilse ortografik görünüm yüksekliği.
@@ -796,6 +804,9 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
     ny = (h + tile - 1) // tile
     raster = not brute                                     # birincil ışınlar: görünürlük tamponu (z-buffer benzeri), tüm üçgenleri taramaz
     if raster:
+        if scene.count > 0:
+            from . import nbtrace as _nbt
+            _nbt.warm_primary(scene)                       # çekirdekler fork'tan önce hazır olsun
         if cache.get("box_key") != bkey:
             cache.pop("boxes", None)
             cache["boxes"] = _screen_boxes(scene, pos, right, up, fwd, persp, half_x, half_y, w, h)
@@ -1493,7 +1504,12 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
         """İş parçacığı havuzu (yedek yol)."""
         restore_blas = _limit_blas(1)                                 # BLAS kendi iş parçacıklarını açmasın
         ex = ThreadPoolExecutor(max_workers=nthr)
-        futs = [ex.submit(fn, it) for it in items]
+        ns_ = _aset.current()                                         # işçi iş parçacıkları da bu render'ın ayarlarını görsün
+
+        def job(it):
+            with _aset.use(ns_):
+                return fn(it)
+        futs = [ex.submit(job, it) for it in items]
         n = 0
         ok = True
         try:
@@ -1930,7 +1946,7 @@ def render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False, 
         nrow = r1 - r0
         px = np.tile(np.arange(w), nrow)
         py = np.repeat(np.arange(r0, r1), w)
-        if raster and not ao_on:
+        if raster and not pre_on:                          # pre_on: tampon ön geçişte zaten dolduruldu
             vt_, vi_ = raster_rows(scene, boxes, r0, r1, w, 0.5, 0.5, prim_rays)
             vis[(0.5, 0.5)][0][r0:r1] = vt_
             vis[(0.5, 0.5)][1][r0:r1] = vi_

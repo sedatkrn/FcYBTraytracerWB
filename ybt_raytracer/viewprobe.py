@@ -120,7 +120,8 @@ def _without(sc, oids):
 
 def _bake(sc, lights, C, lo, hi, S, sig):
     from . import render as R
-    ns = types.SimpleNamespace(**{k: getattr(S, k) for k in dir(S) if not k.startswith("__")})
+    ns = types.SimpleNamespace(**{k: getattr(S, k) for k in dir(S) if not k.startswith("__")})   # yalnız bu pişirmenin ayarları
+    ns._KEEP_LAST = True
     ns.AA = 1
     # küçük render'da (96 px yüz) alt süreç çatallamak kazanç değil kayıp: 8 çocuk x 12 render, her çatallama
     # büyük FreeCAD sürecini kopyalıyor. Ölçüm (Test_Ev_Bahce, 138 bin üçgen): fork 28,2 sn ve arayüzde 312 ms'ye
@@ -137,8 +138,6 @@ def _bake(sc, lights, C, lo, hi, S, sig):
     ns.BLOOM = False
     ns.FLARE_SUN = False
     ns._OBJ_LIGHTS = lights
-    old = R.S
-    R.S = ns
     try:
         F = FACE
         # Sonda noktası kapalı bir gövdenin içine düşerse (tek nesneli sahnede hep böyle) o gövde her yönü kapatır ve
@@ -159,7 +158,7 @@ def _bake(sc, lights, C, lo, hi, S, sig):
                 # saydam yüzey yok: alfa ikili. Tek render, arka plan sahnede olmayan bir renk; piksel arka plana eşitse alfa 0
                 ns.BG_TOP = ns.BG_BOTTOM = BGK
                 ns.SKY_GRADIENT = []
-                img = R.render(sc, cam, F, F, shadows=True)
+                img = R.render(sc, cam, F, F, shadows=True, settings=ns)
                 if img is None:
                     return
                 im = np.asarray(img, dtype=np.float64) / 255.0
@@ -171,7 +170,7 @@ def _bake(sc, lights, C, lo, hi, S, sig):
                 for col in ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)):
                     ns.BG_TOP = ns.BG_BOTTOM = col
                     ns.SKY_GRADIENT = []
-                    img = R.render(sc, cam, F, F, shadows=True)
+                    img = R.render(sc, cam, F, F, shadows=True, settings=ns)
                     if img is None:
                         return
                     outs.append(np.asarray(img, dtype=np.float64) / 255.0)
@@ -190,8 +189,6 @@ def _bake(sc, lights, C, lo, hi, S, sig):
         import traceback
         import FreeCAD
         FreeCAD.Console.PrintWarning("YBT yansıma sondası: " + traceback.format_exc() + "\n")
-    finally:
-        R.S = old
 
 
 def request(sc, lights, S, delay=1.5):

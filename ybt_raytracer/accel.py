@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import numpy as np
-from . import settings as S
+from .activeset import S
 from .core import _any, _dot, _norm
 
 
@@ -133,6 +133,9 @@ def raster_rows(sc, boxes, r0, r1, w, sx, sy, rays, mask=None, chunk=1500000, se
         sel = band_sel(boxes, r0, r1, w)
     if len(sel) == 0:
         return out_t.reshape(nrow, w), out_i.reshape(nrow, w)
+    from . import nbtrace
+    if nbtrace.available():                                # numba kuruluysa derlenmiş çekirdek (sonuç aynı)
+        return nbtrace.raster_rows(sc, boxes, r0, r1, w, sx, sy, rays, mask, sel)
     ix0 = np.maximum(np.ceil(bx0[sel] - sx), 0).astype(np.int64)
     ix1 = np.minimum(np.floor(bx1[sel] - sx), w - 1).astype(np.int64)
     iy0 = np.maximum(np.ceil(by0[sel] - sy), r0).astype(np.int64)
@@ -330,6 +333,11 @@ class _LightGrid(object):
     @staticmethod
     def _pairs(sc, P, L, sub, start, cnt, ids, tk, chunk=1500000, tm=None):
         """(nokta, üçgen) çiftlerini vektörel sınar; her nokta için en az bir çarpışma var mı."""
+        from . import nbtrace
+        if nbtrace.available():                            # numba kuruluysa derlenmiş çekirdek (sonuç aynı)
+            if tk is not None:
+                tk()
+            return nbtrace.shadow_pairs(sc, P, L, sub, start, cnt, ids, tm)
         res = np.zeros(len(sub), dtype=bool)
         cum = np.cumsum(cnt)
         a = 0
@@ -369,8 +377,9 @@ class _Clusters(object):
     G = 8        # büyük kutu başına küme
     F = 4        # büyük kutu ağacında düğüm başına çocuk
 
-    def __init__(self, sc):
-        c = sc.tri.mean(1)
+    @staticmethod
+    def _morton(c):
+        """Morton (Z eğrisi) sırası: numba yokken kullanılan hızlı kurulum."""
         lo, hi = c.min(0), c.max(0)
         q = np.clip(((c - lo) / np.maximum(hi - lo, 1e-12) * 1023.0), 0, 1023).astype(np.int64)
 
@@ -382,7 +391,14 @@ class _Clusters(object):
             return x
 
         code = spread(q[:, 0]) | (spread(q[:, 1]) << 1) | (spread(q[:, 2]) << 2)
-        order = np.argsort(code, kind="stable")
+        return np.argsort(code, kind="stable")
+
+    def __init__(self, sc):
+        c = sc.tri.mean(1)
+        from . import nbtrace
+        order = nbtrace.cluster_order(c, self.SZ)                 # numba: kd bölmesi (daha sıkı kutular, ışınlar ~2 kat hızlı)
+        if order is None:
+            order = self._morton(c)
         n = len(order)
         K = -(-n // self.SZ)
         pad = K * self.SZ - n

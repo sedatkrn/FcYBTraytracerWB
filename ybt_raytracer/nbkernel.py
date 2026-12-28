@@ -29,9 +29,10 @@ def _box(lx, ly, lz, hx, hy, hz, ox, oy, oz, ix, iy, iz):
 
 
 @njit(nogil=True, cache=True)
-def closest_batch(O, D, tb, ib, N, A, B, v0N, v0A, v0B, order, lo, hi, tlo, thi, offs, tcnt,
+def closest_batch(O, D, tb, ib, PK, order, lo, hi, tlo, thi, offs, tcnt,
                   nlev, F, G, SZ, K, tol, slack, tie_last):
-    """O, D: (R,3) ışınlar; tb: (R,) üst sınır (girişte tmax, çıkışta isabet mesafesi); ib: (R,) isabet üçgeni (-1 = yok)."""
+    """O, D: (R,3) ışınlar; tb: (R,) üst sınır (girişte tmax, çıkışta isabet mesafesi); ib: (R,) isabet üçgeni (-1 = yok).
+    PK: (küme x SZ, 12) küme sırasında üçgen verisi (N, v0N, A, v0A, B, v0B): bellekte yan yana, önbellek dostu."""
     BIG = np.int64(1) << np.int64(60)
     stl = np.empty(128, np.int64)
     stn = np.empty(128, np.int64)
@@ -121,18 +122,20 @@ def closest_batch(O, D, tb, ib, N, A, B, v0N, v0A, v0B, order, lo, hi, tlo, thi,
                         tid = order[c, s]
                         if tid < 0:
                             continue
-                        dn = dx * N[tid, 0] + dy * N[tid, 1] + dz * N[tid, 2]
+                        g = c * SZ + s
+                        n0, n1, n2 = PK[g, 0], PK[g, 1], PK[g, 2]
+                        dn = dx * n0 + dy * n1 + dz * n2
                         if dn == 0.0:
                             continue
-                        t = (v0N[tid] - (ox * N[tid, 0] + oy * N[tid, 1] + oz * N[tid, 2])) / dn
-                        if not (t > 0.0) or t == np.inf:
+                        t = (PK[g, 3] - (ox * n0 + oy * n1 + oz * n2)) / dn
+                        if not (t > 0.0) or t == np.inf or t > best + tol:
                             continue
-                        u = (ox * A[tid, 0] + oy * A[tid, 1] + oz * A[tid, 2]) - v0A[tid] \
-                            + t * (dx * A[tid, 0] + dy * A[tid, 1] + dz * A[tid, 2])
+                        a0, a1, a2 = PK[g, 4], PK[g, 5], PK[g, 6]
+                        u = (ox * a0 + oy * a1 + oz * a2) - PK[g, 7] + t * (dx * a0 + dy * a1 + dz * a2)
                         if not (u >= -1e-9):
                             continue
-                        v = (ox * B[tid, 0] + oy * B[tid, 1] + oz * B[tid, 2]) - v0B[tid] \
-                            + t * (dx * B[tid, 0] + dy * B[tid, 1] + dz * B[tid, 2])
+                        a0, a1, a2 = PK[g, 8], PK[g, 9], PK[g, 10]
+                        v = (ox * a0 + oy * a1 + oz * a2) - PK[g, 11] + t * (dx * a0 + dy * a1 + dz * a2)
                         if not (v >= -1e-9) or not (u + v <= 1.0 + 1e-9):
                             continue
                         rk = -tid if tie_last else tid
@@ -182,3 +185,126 @@ def ao_blur_rows(ao, have, obj, nrm, tt, hit, R, r0, r1, acc, wsum):
                     for c in range(C):
                         acc[y, x, c] += wg * ao[yy, xx, c]
             wsum[y, x] = ws
+
+
+@njit(nogil=True, cache=True)
+def raster_tris(sel, ix0, ix1, iy0, iy1, r0, w, slot, O, ostep, D, N, A, B, v0N, v0A, v0B, tol, tie_last, tmin, tsel, ib):
+    """accel.raster_rows'un çekirdeği: her üçgen yalnız ekran kutusundaki piksellerde sınanır.
+    slot: (satır x w,) pikselin ışın sırası (-1 = istenmiyor). O: (n,3) ya da ortak başlangıçta (1,3) ve ostep = 0.
+    İki geçiş: önce piksel başına en yakın mesafe, sonra tol içindekilerden en küçük (tie_last: en büyük) üçgen indeksi."""
+    for ps in range(2):
+        for s in range(len(sel)):
+            k = sel[s]
+            nx, ny, nz = N[k, 0], N[k, 1], N[k, 2]
+            for y in range(iy0[s], iy1[s] + 1):
+                row = (y - r0) * w
+                for x in range(ix0[s], ix1[s] + 1):
+                    q = slot[row + x]
+                    if q < 0:
+                        continue
+                    dx, dy, dz = D[q, 0], D[q, 1], D[q, 2]
+                    dn = dx * nx + dy * ny + dz * nz
+                    if dn == 0.0:
+                        continue
+                    o = q * ostep
+                    ox, oy, oz = O[o, 0], O[o, 1], O[o, 2]
+                    t = (v0N[k] - (ox * nx + oy * ny + oz * nz)) / dn
+                    if not (t > 0.0) or t == np.inf or t > tmin[q] + tol:
+                        continue
+                    u = (ox * A[k, 0] + oy * A[k, 1] + oz * A[k, 2]) - v0A[k] + t * (dx * A[k, 0] + dy * A[k, 1] + dz * A[k, 2])
+                    if not (u >= -1e-9):
+                        continue
+                    v = (ox * B[k, 0] + oy * B[k, 1] + oz * B[k, 2]) - v0B[k] + t * (dx * B[k, 0] + dy * B[k, 1] + dz * B[k, 2])
+                    if not (v >= -1e-9) or not (u + v <= 1.0 + 1e-9):
+                        continue
+                    if ps == 0:
+                        if t < tmin[q]:
+                            tmin[q] = t
+                    elif ib[q] < 0 or (k > ib[q] if tie_last else k < ib[q]):
+                        ib[q] = k
+                        tsel[q] = t
+
+
+@njit(nogil=True, cache=True)
+def shadow_pairs(P, L, sub, start, cnt, ids, N, A, B, v0N, v0A, v0B, res, tm, want_t):
+    """accel._LightGrid._pairs'in çekirdeği: nokta başına hücredeki üçgenler; want_t değilse ilk engelde durur."""
+    lx, ly, lz = L[0], L[1], L[2]
+    for i in range(len(sub)):
+        r = sub[i]
+        px, py, pz = P[r, 0], P[r, 1], P[r, 2]
+        for j in range(start[i], start[i] + cnt[i]):
+            k = ids[j]
+            dn = N[k, 0] * lx + N[k, 1] * ly + N[k, 2] * lz
+            if dn == 0.0:
+                continue
+            t = (v0N[k] - (px * N[k, 0] + py * N[k, 1] + pz * N[k, 2])) / dn
+            if not (t > 0.0) or t == np.inf:
+                continue
+            u = (px * A[k, 0] + py * A[k, 1] + pz * A[k, 2]) - v0A[k] + t * (A[k, 0] * lx + A[k, 1] * ly + A[k, 2] * lz)
+            if not (u >= -1e-9):
+                continue
+            v = (px * B[k, 0] + py * B[k, 1] + pz * B[k, 2]) - v0B[k] + t * (B[k, 0] * lx + B[k, 1] * ly + B[k, 2] * lz)
+            if not (v >= -1e-9) or not (u + v <= 1.0 + 1e-9):
+                continue
+            res[i] = True
+            if not want_t:
+                break
+            if t < tm[i]:
+                tm[i] = t
+
+
+@njit(nogil=True, cache=True)
+def kd_order(c, leaf):
+    """Üçgen merkezlerini (n,3) uzayda en geniş eksenden ikiye bölerek sıralar; sıradaki her `leaf` üçgen bir kümedir.
+    Sol parça hep leaf x 2^k olduğundan kümelerin ve büyük kutuların sınırları bölmelerle çakışır (Morton sırasından
+    belirgin sıkı kutular). Bölme: yerinde seçim (quickselect), toplam ~ n log n."""
+    n = c.shape[0]
+    idx = np.arange(n)
+    sa = np.empty(256, np.int64)
+    sb = np.empty(256, np.int64)
+    sa[0], sb[0] = 0, n
+    sp = 1
+    while sp > 0:
+        sp -= 1
+        a, b = sa[sp], sb[sp]
+        if b - a <= leaf:
+            continue
+        m = leaf
+        while m * 2 < b - a:
+            m *= 2
+        ax, w = 0, -1.0
+        for k in range(3):
+            lo, hi = np.inf, -np.inf
+            for i in range(a, b):
+                v = c[idx[i], k]
+                lo = min(lo, v)
+                hi = max(hi, v)
+            if hi - lo > w:
+                ax, w = k, hi - lo
+        kth = a + m
+        l, r = a, b - 1
+        while l < r:
+            p = c[idx[(l + r) // 2], ax]
+            i, j = l, r
+            while i <= j:
+                while c[idx[i], ax] < p:
+                    i += 1
+                while c[idx[j], ax] > p:
+                    j -= 1
+                if i <= j:
+                    q = idx[i]
+                    idx[i] = idx[j]
+                    idx[j] = q
+                    i += 1
+                    j -= 1
+            if kth <= j:
+                r = j
+            elif kth >= i:
+                l = i
+            else:
+                break
+        sa[sp], sb[sp] = kth, b
+        sp += 1
+        sa[sp], sb[sp] = a, kth
+        sp += 1
+    return idx

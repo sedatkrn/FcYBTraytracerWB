@@ -14,7 +14,7 @@ import sys
 
 import numpy as np
 
-from . import settings as S
+from .activeset import S
 
 _ST = {"tried": False, "kern": None, "err": "", "ver": ""}
 
@@ -85,6 +85,33 @@ def _prep(sc, cl):
     return arr
 
 
+def _packed(sc, cl):
+    """closest_batch için: üçgen verisi küme sırasında tek dizide (kümede önbelleğe alınır)."""
+    p = getattr(cl, "_nbpack", None)
+    if p is not None and p[0] is sc:
+        return p[1]
+    pr = _prep(sc, cl)
+    N, A, B, v0N, v0A, v0B, order = pr[:7]
+    q = np.maximum(order.ravel(), 0)                     # dolgu yuvaları (-1) çekirdekte atlanır
+    pk = np.empty((len(q), 12), dtype=np.float64)
+    for k, (v3, v1) in enumerate(((N, v0N), (A, v0A), (B, v0B))):
+        pk[:, 4 * k:4 * k + 3] = v3[q]
+        pk[:, 4 * k + 3] = v1[q]
+    arr = (pk,) + pr[6:]
+    cl._nbpack = (sc, arr)
+    return arr
+
+
+def cluster_order(c, leaf):
+    """Küme sırası (accel._Clusters): numba varsa kd bölmesi, yoksa None (Morton sırası kullanılır)."""
+    if not available():
+        return None
+    try:
+        return _load().kd_order(np.ascontiguousarray(c, dtype=np.float64), int(leaf))
+    except Exception:
+        return None
+
+
 def closest(sc, cl, O, D, tk=None, tmax=None, step=65536):
     """accel._closest_general ile aynı sözleşme: (tb, ib). tmax: None / sayı / ışın başına dizi."""
     kern = _load()
@@ -98,7 +125,7 @@ def closest(sc, cl, O, D, tk=None, tmax=None, step=65536):
         return tb, ib
     O = np.ascontiguousarray(O, dtype=np.float64)
     D = np.ascontiguousarray(D, dtype=np.float64)
-    prep = _prep(sc, cl)
+    prep = _packed(sc, cl)
     tol = float(S.TIE_TOL) * sc.diag
     slack = tol + 1e-9 * sc.diag
     tl = bool(S.TIE_LAST)
@@ -107,6 +134,57 @@ def closest(sc, cl, O, D, tk=None, tmax=None, step=65536):
             tk()
         kern.closest_batch(O[s:s + step], D[s:s + step], tb[s:s + step], ib[s:s + step], *prep, tol, slack, tl)
     return tb, ib
+
+
+def raster_rows(sc, boxes, r0, r1, w, sx, sy, rays, mask, sel):
+    """accel.raster_rows'un numba yolu (aynı sonuç): (t, id), (r1-r0, w)."""
+    kern = _load()
+    n = (r1 - r0) * w
+    out_t, out_i = np.full(n, np.inf), np.full(n, -1, dtype=np.int64)
+    if mask is None:
+        want = np.arange(n)
+        slot = want
+    else:
+        want = np.nonzero(mask[r0:r1].ravel())[0]
+        slot = np.full(n, -1, dtype=np.int64)
+        slot[want] = np.arange(len(want))
+    if len(want) and len(sel):
+        O, D = rays(want % w, r0 + want // w, sx, sy)
+        O = np.ascontiguousarray(np.atleast_2d(O), dtype=np.float64)
+        D = np.ascontiguousarray(D, dtype=np.float64)
+        bx0, bx1, by0, by1, _valid = boxes
+        lim = lambda v, lo, hi: np.clip(v, lo, hi).astype(np.int64)
+        tmin, tsel, ib = np.full(len(want), np.inf), np.full(len(want), np.inf), np.full(len(want), -1, dtype=np.int64)
+        kern.raster_tris(np.asarray(sel, dtype=np.int64), lim(np.ceil(bx0[sel] - sx), 0, w), lim(np.floor(bx1[sel] - sx), -1, w - 1),
+                         lim(np.ceil(by0[sel] - sy), r0, r1), lim(np.floor(by1[sel] - sy), r0 - 1, r1 - 1), r0, w,
+                         slot, O, 0 if len(O) == 1 else 1, D, sc.N, sc.A, sc.B, sc.v0N, sc.v0A, sc.v0B,
+                         float(sc.diag * S.TIE_TOL), bool(S.TIE_LAST), tmin, tsel, ib)
+        out_t[want], out_i[want] = tsel, ib
+    return out_t.reshape(-1, w), out_i.reshape(-1, w)
+
+
+def shadow_pairs(sc, P, L, sub, start, cnt, ids, tm=None):
+    """accel._LightGrid._pairs'in numba yolu: (len(sub),) bool; tm verilirse en yakın engel mesafesi içine yazılır."""
+    kern = _load()
+    res = np.zeros(len(sub), dtype=bool)
+    kern.shadow_pairs(np.ascontiguousarray(P, dtype=np.float64), np.ascontiguousarray(L, dtype=np.float64), sub, start, cnt, ids,
+                      sc.N, sc.A, sc.B, sc.v0N, sc.v0A, sc.v0B, res, tm if tm is not None else np.zeros(0), tm is not None)
+    return res
+
+
+def warm_primary(sc):
+    """Görünürlük ve gölge çekirdeklerini render'dan ÖNCE (fork öncesi, ana süreçte) derler / yükler."""
+    if not available():
+        return
+    try:
+        z = np.zeros(1, dtype=np.int64)
+        box = tuple(np.full(sc.count, v) for v in (0.0, 0.0, 0.0, 0.0)) + (None,)
+        for o_ in (np.zeros(3), np.zeros((1, 3))):
+            raster_rows(sc, box, 0, 1, 1, 0.0, 0.0, lambda px, py, sx, sy: (o_, np.array([[0.0, 0.0, 1.0]])), None, z)
+        shadow_pairs(sc, np.zeros((1, 3)), np.array([0.0, 0.0, 1.0]), z, z, z + 1, z)
+        shadow_pairs(sc, np.zeros((1, 3)), np.array([0.0, 0.0, 1.0]), z, z, z + 1, z, np.full(1, np.inf))
+    except Exception as e:
+        _ST["kern"], _ST["err"] = None, "%s: %s" % (type(e).__name__, e)
 
 
 def ao_blur(ao, have, obj, nrm, tt, hit, R, nthr=8):

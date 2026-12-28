@@ -18,7 +18,7 @@ import threading
 
 import numpy as np
 
-from . import settings as S
+from .activeset import S
 
 _SRC = r"""
 #ifdef YBT_FP64

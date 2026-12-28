@@ -18,7 +18,7 @@ import hashlib
 
 import numpy as np
 
-from . import settings as S
+from .activeset import S
 
 # -- hazır stiller (ışık nesnesinin FlareStyle özelliği; "Custom" = elle ayar)
 STYLES = ("Custom", "Simple", "Sun", "StreetLamp", "Cinema")
@@ -421,7 +421,8 @@ def finish(img, scene=None, clusters=None, view=None, flares=None):
             print("YBT lens flare: %s: %s" % (type(ex).__name__, ex))
             src = []
     base = np.array(img, dtype=np.float32)
-    LAST = dict(base=base, src=src, w=base.shape[1], h=base.shape[0])
+    if not getattr(S, "_KEEP_LAST", False):                          # yansıma sondası son render'ın kaydını ezmesin
+        LAST = dict(base=base, src=src, w=base.shape[1], h=base.shape[0])
     try:
         return compose(base, src)
     except Exception as ex:

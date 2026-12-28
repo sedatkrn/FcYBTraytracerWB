@@ -4,6 +4,8 @@
 Yayınlanmadı (main):
 
 - **Düzeltme: görünümde tek nesnenin yansıması açılıştan hemen sonra kararıyordu.** Yansıma sondası sahnenin ortasından pişiyor; tek nesneli sahnede bu nokta nesnenin içinde kaldığı için yüzey gökyüzü yerine kendi karanlık içini yansıtıyordu (altın malzemede belirgin). Sonda noktasını içine alan kapalı gövdeler (nesne başına sarım sayısı ile bulunur) artık pişirmeye girmiyor. İçi boş oda / ev etkilenmez. Işın izleyici render'ı değişmedi.
+- **Düzeltme: görünümde malzemeler açıkken alınan render ara sıra yanlış ayarla çıkıyordu.** Yansıma sondası arka planda pişerken render modülünün ayarlarını herkes için değiştiriyordu; o sırada alınan render sondanın ayarlarıyla (AO / GI / kenar yumuşatma kapalı) hesaplanıyordu (deneme: piksellerin %78,5'i farklı, şimdi 0). Artık her render başlarken ayarların kopyasını alıyor ve bitene dek onu kullanıyor (yeni `activeset.py`); render sürerken panelden ya da malzeme önizlemesinden değişen ayarlar da o kareyi etkilemiyor. Sonda ayrıca son render'ın lens efekti kaydını ezmiyor.
+- **Hız: numba kuruluyken render 2,4-3,9 kat hızlı, görüntü aynı.** (1) Birincil görünürlük tamponu ve yönlü ışığın gölge sınaması numpy yerine derlenmiş çekirdekte. (2) AO / GI / yansıma ışınlarının küme ağacı Morton sırası yerine kd bölmesiyle kuruluyor ve üçgen verisi küme sırasında yan yana duruyor (ışınlar ~2 kat hızlı). (3) Yumuşak gölgede görünürlük tamponu iki kez hesaplanmıyor. Ölçüm (35 bin üçgenlik deneme sahnesi, 960x720, tek iş parçacığı): temel 3,48 -> 0,89 sn, AO+GI 8,91 -> 3,17 sn, cam 4,92 -> 1,52 sn, nokta ışık 4,54 -> 1,87 sn. Güncellemeden sonraki ilk render'da çekirdekler bir kez derlenir. numba yoksa yalnız (3) geçerli.
 
 v1.8.4 (2026-12-10):
 
