@@ -13,7 +13,6 @@ döşeme, ortam ışığı / yansıması, vernik, cam); bu modül sahneyi tarar 
 
 FreeCAD'in ekran dışı görüntü kaydı (Save picture) gölgelendiriciyi çalıştırmaz: önizleme açıkken resim kaydetmeden önce kapatın.
 """
-import math
 
 from . import materials as M
 
@@ -1539,7 +1538,10 @@ def start():
     doc = FreeCAD.ActiveDocument
     if doc is None:
         return
-    _st["paused"] = False
+    if _st["paused"]:                                     # başka tezgâhtayken malzeme listesinden açıldı
+        _st["paused"] = False
+        for n in _st["docs"]:
+            _draw_style(True, n)
     if _st["on"] and _st["doc"] == doc.Name:
         refresh()
         return

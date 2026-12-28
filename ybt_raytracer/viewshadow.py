@@ -356,7 +356,7 @@ class Manager(object):
 
     # -- kaynaklar
     def _res(self, ctx):
-        from PySide6.QtOpenGL import QOpenGLShaderProgram, QOpenGLShader, QOpenGLBuffer
+        from PySide6.QtOpenGL import QOpenGLShaderProgram, QOpenGLShader
         key = id(ctx)
         r = self.ctx.get(key)
         if r is None:

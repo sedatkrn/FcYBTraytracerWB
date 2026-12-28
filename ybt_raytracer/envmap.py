@@ -9,7 +9,6 @@
 * Işık birimi: render'ın "lit" değeri (yüzeye gelen ışık / pi); beyaz yüzey için 1 = tam beyaz.
 """
 import os
-import re
 import numpy as np
 
 SKY_UP = 0.45
@@ -354,8 +353,8 @@ def get_env(S):
     except OSError:
         mt = 0
     key = ("hdri", path, mt)
-    if key not in _CACHE:
-        _CACHE.clear()
+    env = _CACHE.get(key)
+    if env is None:                                               # yerel değişken: sonda aynı anda başka iş parçacığından çağırabilir
         try:
             if path.lower().endswith(".hdr") or path.lower().endswith(".pic"):
                 arr = _disk_cache(path, read_hdr)
@@ -363,5 +362,7 @@ def get_env(S):
                 arr = read_ldr(path)
         except Exception:
             return None
-        _CACHE[key] = Env(arr, name=os.path.basename(path))
-    return _CACHE[key]
+        env = Env(arr, name=os.path.basename(path))
+        _CACHE.clear()
+        _CACHE[key] = env
+    return env

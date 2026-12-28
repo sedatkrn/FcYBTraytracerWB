@@ -261,6 +261,8 @@ def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
     files, cache = [], {}
     from . import cameraobj
     cam_obj = animated_camera(doc, scene)
+    from . import quickrender
+    quickrender._apply_settings(doc)                      # belgenin render ayarları ve ışık nesneleri (panel hiç açılmamış olabilir)
     frames = list(range(scene.start, scene.end + 1))
     n = len(frames)
     for i, f in enumerate(frames):
@@ -279,6 +281,7 @@ def render_frames(doc, scene, folder, width, height, camera=None, settings=None,
                 camera = cameraobj.render_camera(cam_obj)[0]
             except Exception:
                 pass
+        quickrender._apply_lights(doc)                    # ışık da hareket ediyor olabilir
         tick = None
         if busy is not None:
             def tick(i=i, f=f, t0=t0):

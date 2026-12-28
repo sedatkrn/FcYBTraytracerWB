@@ -754,6 +754,11 @@ EN = {
     "Flare'ı açık ışıkların parlaması, çizgileri ve lens yansımaları görünümde de çizilir (render ile aynı yer ve biçim; ışık bir nesnenin arkasına girince kaybolur). Flare'ın kendisi ışık özelliklerinden açılır.":
         "Glow, streaks and lens ghosts of lights that have flare enabled are also drawn in the view (same place and shape as the render; hidden when the light goes behind an object). Flare itself is switched on in the light properties.",
     'YBT Malzeme Listesi': 'YBT Material List',
+    'Sahneyi Blender Cycles ile render eder (yol izlemeli; GPU/HIP varsa kullanılır; Blender yolu ilk kullanımda sorulur)':
+        'Renders the scene with Blender Cycles (path traced; uses GPU/HIP if available; the Blender path is asked on first use)',
+    'YBT Malzemeyi Düzenle': 'YBT Edit Material',
+    'Seçili nesnenin yüzey ayarlarını Malzemeler penceresinde açar ve listede seçer':
+        'Opens the surface settings of the selected object in the Materials window and selects it in the list',
     'Hazır malzemeleri resimleriyle gösterir; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca malzeme atanır':
         'Shows the built-in materials as pictures; drag a picture onto a body in the 3D view to assign the material',
     'Malzeme ata': 'Assign material', 'Bir gövdenin üzerine bırakın': 'Drop it on a body',

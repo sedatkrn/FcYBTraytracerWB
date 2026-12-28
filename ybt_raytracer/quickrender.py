@@ -195,8 +195,13 @@ class _EscFilter(object):
 
 def _apply_settings(doc):
     """Render ayarlarını S'ye al: panel açıksa panelden, değilse belgede saklı ayarlardan."""
-    from . import commands, lightobj
+    from . import commands
     commands._load_panel_settings(doc)
+    _apply_lights(doc)
+
+
+def _apply_lights(doc):
+    from . import lightobj
     if str(S.LIGHT_MODE) != "legacy":
         lightobj.apply_to_settings(doc)
     else:
@@ -205,7 +210,6 @@ def _apply_settings(doc):
 
 # kademeler: (genişlik payı, kaba mı). Kaba kademeler hızlı ayarlarla çizilir; son kademe paneldeki tam kalitededir.
 LEVELS = ((1 / 8.0, True), (1 / 4.0, True), (1 / 2.0, True), (1.0, False))
-_ROUGH_KEYS = ("WIDTH", "AA", "SOFT_SAMPLES", "AO", "GI_SAMPLES", "QUICK_PASS")
 _SETTLE = 0.3          # sn: görünüm bu kadar süre durgun kalınca render yeniden başlar
 
 
@@ -364,15 +368,22 @@ class _Live(object):
         from .render import render
         if self.busy or not self.alive() or not self.dirty:
             return
+        try:
+            if self.FreeCAD.ActiveDocument is None or self.FreeCAD.ActiveDocument.Name != self.doc.Name:
+                return                                             # başka belgeye geçildi: dönünce sürer
+        except ReferenceError:                                     # belge kapandı
+            return
         self.busy = True
         self.dirty = False
-        saved = None
         t0 = time.time()
         try:
             _apply_settings(self.doc)
-            saved = {k: getattr(S, k, None) for k in _ROUGH_KEYS}
+            # Kademelerin kaba ayarları yalnız bu render'ın kopyasında değişir. Ortak ayarlara yazılıp sonunda geri
+            # konurken, render sürerken başka belgeye geçilirse bu belgenin değerleri öbürününkinin üstüne yazılıyordu.
+            from . import activeset
+            full = activeset.snapshot()
             cam, aspect = self.cam, self.aspect
-            if self.scene is None or self.scene_dirty or bool(S.CULL_OFFSCREEN):
+            if self.scene is None or self.scene_dirty or bool(full.CULL_OFFSCREEN):
                 self.scene_dirty = False
                 self.ov.set_status(T("sahne hazırlanıyor..."))
 
@@ -387,12 +398,13 @@ class _Live(object):
                 if w < 48 and i < len(LEVELS) - 1:
                     continue
                 h = max(1, int(round(w / aspect)))
-                S.WIDTH = w
-                S.AA = 0 if rough else saved["AA"]
-                S.QUICK_PASS = rough
-                S.SOFT_SAMPLES = min(int(saved["SOFT_SAMPLES"]), 8) if rough else saved["SOFT_SAMPLES"]
-                S.AO = False if (rough and frac < 0.5) else saved["AO"]          # yarım çözünürlükte AO da gelsin
-                S.GI_SAMPLES = min(int(saved["GI_SAMPLES"]), 12 if frac < 0.5 else 32) if rough else saved["GI_SAMPLES"]
+                ns = activeset.snapshot(**vars(full))
+                ns.WIDTH, ns.QUICK_PASS = w, rough
+                if rough:
+                    ns.AA = 0
+                    ns.SOFT_SAMPLES = min(int(full.SOFT_SAMPLES), 8)
+                    ns.AO = bool(full.AO) and frac >= 0.5          # yarım çözünürlükte AO da gelsin
+                    ns.GI_SAMPLES = min(int(full.GI_SAMPLES), 12 if frac < 0.5 else 32)
                 label = T("kademe %d/%d") % (i + 1, len(LEVELS))
                 bg = self._upscaled(prev, w, h)
 
@@ -409,7 +421,7 @@ class _Live(object):
                                                              int(100 * (rows / float(h) if fr is None else fr))))
                     return self._tick()
 
-                out = render(self.scene, cam, w, h, shadows=S.SHADOWS, progress=show, tile=S.TILE, tick=self._tick,
+                out = render(self.scene, cam, w, h, shadows=ns.SHADOWS, progress=show, tile=ns.TILE, tick=self._tick, settings=ns,
                              stage=lambda s_, label=label: self.ov.set_status("%s  %s" % (label, s_)))
                 if out is None:
                     raise _Cancelled()
@@ -418,8 +430,6 @@ class _Live(object):
                 self.ov.set_array(out, w, h)
                 self.ov.show_image(True)
                 self.ov.btn_save.setEnabled(True)
-                for k, v in saved.items():                                  # kademe arasında ayarlar asıl haline dönsün
-                    setattr(S, k, v)
             self.ov.set_status(T("bitti: %dx%d | %.1f sn | görünümü çevirince yeniden başlar | Esc: kapat")
                                % (self.size[0], self.size[1], time.time() - t0))
             self.FreeCAD.Console.PrintMessage(T("Hızlı Render: %dx%d, %.1f sn\n") % (self.size[0], self.size[1], time.time() - t0))
@@ -432,10 +442,6 @@ class _Live(object):
             if self.alive():
                 self.ov.set_status(T("hata: Rapor görünümüne bakın"))
         finally:
-            if saved is not None:
-                for k, v in saved.items():
-                    setattr(S, k, v)
-            S.QUICK_PASS = False
             self.busy = False
 
     @staticmethod

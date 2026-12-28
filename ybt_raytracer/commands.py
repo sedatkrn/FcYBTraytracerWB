@@ -308,7 +308,6 @@ class _CyclesJob(_GodotJob):
         self._sig.finished.emit(png, err)
 
     def done(self, png, err):
-        import FreeCAD
         _GodotJob.done(self, png, err.replace("Godot", "Cycles") if err else err)
 
 
@@ -406,11 +405,10 @@ def _simulation_selected():
 def add_light(kind):
     """Etkin belgeye ışık nesnesi ekler. Belge eski (makro dönemi) aydınlatmadaysa yeni sisteme geçirilir."""
     import FreeCAD
-    from . import lightobj, settings as S
+    from . import lightobj, sceneobj, settings as S
     doc = FreeCAD.ActiveDocument
     if doc is None:
         return None
-    from . import sceneobj
     doc.openTransaction("Add light")
     try:
         sc = sceneobj.target_scene(doc)                  # seçili / etkin sahne; yoksa YBTray01 yaratılır
@@ -418,8 +416,11 @@ def add_light(kind):
         sc.addObject(obj)
     finally:
         doc.commitTransaction()
+    from . import docstore
+    docstore.own(doc)                                    # panel hiç açılmadıysa bu belgenin aydınlatma türü henüz bilinmiyor
     if str(S.LIGHT_MODE) != "objects":
         S.LIGHT_MODE = "objects"
+        docstore.put_setting(doc, "LIGHT_MODE", "objects")
         FreeCAD.Console.PrintMessage(_tr("YBT: ışık nesnesi eklendi; bu belge artık ışık nesneleriyle aydınlatılır (eski aydınlatma kapandı).\n"))
         dlg = _panel()
         api = getattr(dlg, "_raytrace_api", None)

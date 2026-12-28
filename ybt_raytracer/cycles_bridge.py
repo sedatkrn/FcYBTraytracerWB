@@ -10,7 +10,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 
 from . import godot_bridge as gb
 from . import settings as S

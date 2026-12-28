@@ -50,6 +50,8 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=No
         matdrop.assign(obj.Document, [obj], name)
         if not viewmat.is_on():
             commands.toggle_view_materials(True)
+        if cb.currentData() == "=":
+            refresh_items()                                     # "Bu dosyada kullanılanlar" açık: yeni malzeme görünsün
         FreeCAD.Console.PrintMessage("YBT: %s -> %s\n" % (T(name) if name in M.BUILTIN else name, obj.Label))
 
     dlg = QtGui.QDialog(parent)

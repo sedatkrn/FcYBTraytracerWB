@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 from .activeset import S
-from .core import _any, _dot, _norm
+from .core import _dot, _norm
 
 
 _PAIR_BUDGET = 6000000   # hücre-üçgen çifti üst sınırı (bellek koruması)

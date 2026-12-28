@@ -331,7 +331,6 @@ class _LightView(object):
         self._rebuild()
 
     def _rebuild(self):
-        import math
         try:
             L = symbol_size(self.Object)
             if not (1e-3 <= L <= _MAX_EXTENT / 10):                          # uçuk değer (ör. sonsuz düzlemden gelen 1e100) 3B görünümü kilitlemesin
