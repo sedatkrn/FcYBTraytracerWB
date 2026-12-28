@@ -4,7 +4,8 @@ shader'a verir. Parlak yüzeyler ve cam, nesneleri / zemini bu atlastan (kutu pa
 yansımasına yakın görünür, ama gerçek zamanlıdır. Pişirme arka plan iş parçacığında çalışır; sahne / ışık / malzeme /
 ortam değişince (imza) yeniden pişirilir.
 
-Gökyüzü ayrı tutulur: her yüz iki kez (siyah ve beyaz arka planla) çizilir; fark = kapsama (alfa). Gökyüzü yerine
+Gökyüzü ayrı tutulur (alfa): boşluğa bakan pikseller uzaklıktan bilinir; saydam yüzey varsa her yüz iki kez (siyah ve
+beyaz arka planla) çizilir, fark = kapsama. Gökyüzü yerine
 shader'daki tam çözünürlüklü HDRI kullanılır."""
 import threading
 import types
@@ -23,7 +24,7 @@ _AXES = [((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, 1))
 _SIG_SKIP = frozenset((
     # _bake bunları kendisi belirliyor (aşağıdaki ns.* atamaları): imzaya girerlerse boşuna yeniden pişer
     "AA", "PARALLEL", "THREADS", "SOFT_SHADOW", "AO", "GI", "ENV_BACKGROUND", "TONEMAP", "EXPOSURE",
-    "FLARE", "BLOOM", "FLARE_SUN", "BG_TOP", "BG_BOTTOM", "SKY_GRADIENT",
+    "FLARE", "BLOOM", "FLARE_SUN",
     # yukarıda kapatılan özelliklerin alt ayarları: kapalıyken sonucu değiştiremezler
     "AA_THRESH", "AO_RADIUS", "AO_SAMPLES", "AO_STEP", "AO_STRENGTH",
     "GI_AMBIENT", "GI_BLUR", "GI_CAVITY", "GI_SAMPLES", "GI_STRENGTH",
@@ -118,6 +119,24 @@ def _without(sc, oids):
     return out
 
 
+def _distances(sc, C, F):
+    """Atlasın her pikselinde C'den görünen yüzeyin uzaklığı (dünya birimi; boşluk 0). Gölgelendirici bununla sondada
+    görünen noktanın yansıtan yüzün önünde mi arkasında mı kaldığını bilir (probelook)."""
+    from .accel import _Clusters, _closest_general
+    out = np.zeros((2 * F, 3 * F))
+    g = (np.arange(F) + 0.5) / F * 2.0 - 1.0
+    x, y = np.meshgrid(g, -g)
+    cl = _Clusters(sc)
+    O = np.tile(np.asarray(C, dtype=np.float64) - sc.center, (F * F, 1))
+    for i, (r, u, f) in enumerate(basis()):
+        D = f + x.reshape(-1, 1) * r + y.reshape(-1, 1) * u
+        D /= np.sqrt((D * D).sum(1))[:, None]
+        t, k = _closest_general(sc, cl, O, D)
+        r0, c0 = (i // 3) * F, (i % 3) * F
+        out[r0:r0 + F, c0:c0 + F] = np.where((k >= 0) & np.isfinite(t), t, 0.0).reshape(F, F)
+    return out
+
+
 def _bake(sc, lights, C, lo, hi, S, sig):
     from . import render as R
     ns = types.SimpleNamespace(**{k: getattr(S, k) for k in dir(S) if not k.startswith("__")})   # yalnız bu pişirmenin ayarları
@@ -146,7 +165,7 @@ def _bake(sc, lights, C, lo, hi, S, sig):
         if len(inside):
             sc = _without(sc, inside)
         empty = sc.count == 0                             # geriye nesne kalmadı: her yön gökyüzü (alfa 0)
-        BGK = (0.3711, 0.1953, 0.5273)
+        dist = np.zeros((2 * F, 3 * F)) if empty else _distances(sc, C, F)
         glassy = bool(getattr(S, "GLASS", False)) and bool(np.any(np.asarray(sc.alpha) < 0.999))
         rgb = np.zeros((2 * F, 3 * F, 3))
         al = np.zeros((2 * F, 3 * F))
@@ -155,14 +174,13 @@ def _bake(sc, lights, C, lo, hi, S, sig):
                 break
             cam = dict(pos=np.array(C, float), fwd=f, up=u, persp=True, size=np.pi / 2.0)
             if not glassy:
-                # saydam yüzey yok: alfa ikili. Tek render, arka plan sahnede olmayan bir renk; piksel arka plana eşitse alfa 0
-                ns.BG_TOP = ns.BG_BOTTOM = BGK
-                ns.SKY_GRADIENT = []
+                # saydam yüzey yok: alfa ikili ve uzaklıktan bilinir (0: boşluk). Gökyüzü gerçek renginde kalır: burada eskiden
+                # işaret rengi (mor) vardı, ortam haritası yokken aynalı yüzeylerde yansıyıp görünüme sızıyordu
                 img = R.render(sc, cam, F, F, shadows=True, settings=ns)
                 if img is None:
                     return
                 im = np.asarray(img, dtype=np.float64) / 255.0
-                miss = (np.abs(im - np.array(BGK)) < 1.5 / 255.0).all(2)
+                miss = dist[(i // 3) * F:(i // 3 + 1) * F, (i % 3) * F:(i % 3 + 1) * F] <= 0.0
                 a = np.where(miss, 0.0, 1.0)
                 outs = [np.where(miss[..., None], 0.0, im)]
             else:
@@ -178,9 +196,10 @@ def _bake(sc, lights, C, lo, hi, S, sig):
             r0, c0 = (i // 3) * F, (i % 3) * F
             rgb[r0:r0 + F, c0:c0 + F] = outs[0] ** 2.2
             al[r0:r0 + F, c0:c0 + F] = a
+        dmax = max(float(dist.max()), 1e-6)
         ver = _st["ver"] + 1
         res = dict(sig=sig, ver=ver, C=tuple(float(x) for x in C), lo=tuple(float(x) for x in lo),
-                   hi=tuple(float(x) for x in hi), rgb=rgb, al=al, basis=basis(), F=F)
+                   hi=tuple(float(x) for x in hi), rgb=rgb, al=al, dist=dist / dmax, dmax=dmax, basis=basis(), F=F)
         with _lock:
             if _st["sig"] == sig:
                 _st["result"] = res
@@ -243,12 +262,16 @@ def _v3(v):
 
 
 def glsl(p):
-    """probelook(P, D) -> vec4(önceden çarpılmış renk, kapsama). Tek "aux" birimi: renk üst yarıda, 8 x alfa 0.5 aşağıda."""
+    """probelook(P, D, F) -> vec4(önceden çarpılmış renk, kapsama). Tek "aux" birimi: renk üst yarıda; 0.5 aşağıda
+    kırmızıda 8 x alfa, yeşilde uzaklık. F: P'den bakılan yarı uzayın yönü (yansımada yüzün normali, kırılmada ışının
+    kendisi). Sondanın gördüğü nokta bu yarı uzayda değilse yansıyamaz: sonda sahnenin ortasında durduğu için dışa bakan
+    yüzler aksi halde kendi iç yüzünü ve deliklerini yansıtıyordu; oralarda ortam görünür."""
     ff = ", ".join(_v3(b[2]) for b in p["basis"])
     fr = ", ".join(_v3(b[0]) for b in p["basis"])
     fu = ", ".join(_v3(b[1]) for b in p["basis"])
     half = 0.5 / p["F"]
-    return """vec4 probelook(vec3 P, vec3 D){
+    dg = float(np.linalg.norm(np.asarray(p["hi"]) - np.asarray(p["lo"])))
+    return """vec4 probelook(vec3 P, vec3 D, vec3 F){
   D += vec3(1e-6);
   vec3 t1 = (%(LO)s - P) / D; vec3 t2 = (%(HI)s - P) / D;
   vec3 tm = max(t1, t2);
@@ -265,20 +288,22 @@ def glsl(p):
   float u = clamp(x * 0.5 + 0.5, %(H)s, 1.0 - %(H)s), v = clamp(0.5 - 0.5 * y, %(H)s, 1.0 - %(H)s);
   vec2 uv = vec2((float(fi - (fi / 3) * 3) + u) * %(FW)s, (float(fi / 3) + v) * %(FH)s);
   vec3 col = rgbm(texture2D(ENVU_AUX, uv));
-  float a = clamp(rgbm(texture2D(ENVU_AUX, uv + vec2(0.0, 0.5))).r / 8.0, 0.0, 1.0);
-  return vec4(col, a);
+  vec4 ad4 = texture2D(ENVU_AUX, uv + vec2(0.0, 0.5));
+  float a = clamp(pow(ad4.r, 2.2), 0.0, 1.0);
+  float front = smoothstep(%(E0)s, %(E1)s, dot(%(C)s + d * (ad4.g * %(DM)s) - P, F));
+  return vec4(col, a) * front;
 }
-vec4 probeblur(vec3 P, vec3 D, float r){
+vec4 probeblur(vec3 P, vec3 D, float r, vec3 F){
   // pürüzlü yüzey: yansıma yönü etrafında koni içinde 1 + 8 örnek (r: koni yarıçapı, tanjant biriminde)
-  vec4 acc = probelook(P, D);
+  vec4 acc = probelook(P, D, F);
   if (r < 0.01) return acc;
   vec3 up = abs(D.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
   vec3 T = normalize(cross(up, D)); vec3 B = cross(D, T);
   for (int k = 0; k < 8; k++) {
     float ang = 0.7853982 * float(k) + 0.3927;
     float rr = r * ((k & 1) == 0 ? 0.55 : 1.0);
-    acc += probelook(P, normalize(D + rr * (cos(ang) * T + sin(ang) * B)));
+    acc += probelook(P, normalize(D + rr * (cos(ang) * T + sin(ang) * B)), F);
   }
   return acc / 9.0;
-}""" % dict(LO=_v3(p["lo"]), HI=_v3(p["hi"]), C=_v3(p["C"]), FF=ff, FR=fr, FU=fu, H="%.6f" % half,
+}""" % dict(DM="%.6f" % p["dmax"], E0="%.6f" % (0.003 * dg), E1="%.6f" % (0.009 * dg), LO=_v3(p["lo"]), HI=_v3(p["hi"]), C=_v3(p["C"]), FF=ff, FR=fr, FU=fu, H="%.6f" % half,
                                                     FW="%.8f" % (p["F"] / float(AW)), FH="%.8f" % (p["F"] / float(AH)))

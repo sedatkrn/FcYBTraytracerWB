@@ -687,6 +687,7 @@ def env_setup(doc, center, S=None, shadow=None, probe=None, bg=False, env_tex=10
         from . import viewprobe as _vp
         aux[:probe["rgb"].shape[0], :probe["rgb"].shape[1]] = probe["rgb"]
         aux[256:256 + probe["al"].shape[0], :probe["al"].shape[1]] = (probe["al"] * 8.0)[:, :, None]
+        aux[256:256 + probe["al"].shape[0], :probe["al"].shape[1], 1] = 8.0 * probe["dist"] ** 2.2      # dokuda doğrusal (0..1)
         aux_ver = (aux_ver[0], probe["ver"])
     aux_key = ("rgbm", "aux", aux_ver)
     units.append((("rgbm", aux_key, aux, "clamp"), aux_key))
@@ -1036,7 +1037,7 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
             body.append("  bool pok = true;")
         body.append("  if (R > 0.01 && pok) { vec3 D = normalize(reflect(-V, N));"
                     " float plv = glass ? 0.0 : %s; float prr = glass ? 0.0 : 0.6 * pow(1.0 - glv, 1.5);"
-                    " vec4 pr = probeblur(P, D, prr); rc = pr.rgb + (1.0 - pr.a) * envlook(D, plv); }"
+                    " vec4 pr = probeblur(P, D, prr, Nn); rc = pr.rgb + (1.0 - pr.a) * envlook(D, plv); }"
                     % ("glosslevel(glv)" if fl["env"] else "0.0"))
     if fl.get("mirror"):                                  # düzlemsel yansıma: yansıtıcı düzlem üzerindeki parçalar aynalı geçişi okur
         body.append("  if (!ymir && R > 0.01 && ymf.y > 0.5 && dot(wcam, ymp.xyz) - ymp.w > ymf.z"
@@ -1080,7 +1081,7 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
         if env.get("probe"):
             body.append("      float tlv = %s; float trr = 0.5 * pow(1.0 - glv, 1.5);"
                         % ("glosslevel(glv)" if fl["env"] else "0.0"))
-            body.append("      vec4 pt = pok ? probeblur(P, Td, trr) : vec4(0.0);")
+            body.append("      vec4 pt = pok ? probeblur(P, Td, trr, Td) : vec4(0.0);")
             body.append("      tc = pt.rgb + (1.0 - pt.a) * %s; tcov = %s;"
                         % ("envlook(Td, tlv)" if henv else "vec3(0.0)", "bend" if henv else "bend * pt.a"))
         else:
