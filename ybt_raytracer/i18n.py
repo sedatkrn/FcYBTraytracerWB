@@ -747,6 +747,10 @@ EN = {
     'Yansıt': 'Reflect',
     'Güneşi ayır': 'Extract sun',
     'Sahne ışıkları kalsın': 'Keep scene lights',
+    'Renkler aşağıdaki geçişten': 'Colours from the gradient below',
+    "Hazır gökyüzünün renkleri, ışığı ve yansıması 'Arka plan ve sis' bölümündeki renk geçişinden gelir; güneş üstüne eklenir ve gökyüzü karardıkça söner. Kapalıyken gökyüzü hep aynı gündüz mavisidir.":
+        "The built-in sky takes its colours, light and reflections from the gradient in 'Background and haze'; the sun is added on top and fades as the sky darkens. When off, the sky is always the same daytime blue.",
+    'Gökyüzü renkleri şu an ortam haritasından geliyor; bu geçiş kullanılmıyor.': 'The sky colours currently come from the environment map; this gradient is not used.',
     'Şiddet': 'Intensity',
     'Dönüş': 'Rotation',
     'Işın': 'Rays',

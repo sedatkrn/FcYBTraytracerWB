@@ -484,6 +484,10 @@ def main(lang=None):
     ck_ekl = QtGui.QCheckBox(T("Sahne ışıkları kalsın"))
     ck_ekl.setChecked(bool(S.ENV_KEEP_LIGHTS))
     ck_ekl.setToolTip(T("Sahne ışıkları ve 'Ortam ışığı' dolgu olarak ortamla birlikte çalışır (iç mekânda sıçrayan ışığın yerini tutar)"))
+    ck_sgr = QtGui.QCheckBox(T("Renkler aşağıdaki geçişten"))
+    ck_sgr.setChecked(bool(S.ENV_SKY_GRADIENT))
+    ck_sgr.setToolTip(T("Hazır gökyüzünün renkleri, ışığı ve yansıması 'Arka plan ve sis' bölümündeki renk geçişinden gelir; güneş üstüne eklenir "
+                        "ve gökyüzü karardıkça söner. Kapalıyken gökyüzü hep aynı gündüz mavisidir."))
     er1 = QtGui.QHBoxLayout()
     er1.addWidget(cb_env, 1)
     er1.addWidget(btn_envf)
@@ -492,6 +496,7 @@ def main(lang=None):
     cb_hd = QtGui.QComboBox()                                   # HDRI klasöründeki dosyalar (Klasörler bölümünden beslenir)
     cb_hd.setToolTip(T("HDRI klasöründeki dosyalar"))
     evb.addWidget(cb_hd)
+    evb.addWidget(ck_sgr)
     er2 = QtGui.QHBoxLayout()
     for t_, w_ in ((T("Şiddet"), sp_ei), (T("Dönüş"), sp_er), (T("Işın"), sp_en)):
         er2.addWidget(QtGui.QLabel(t_))
@@ -521,6 +526,7 @@ def main(lang=None):
             wd.setEnabled(on_)
         sp_ee.setEnabled(i_ == 1)
         sp_ea.setEnabled(i_ == 1)
+        ck_sgr.setVisible(i_ == 1)
         lbl_envwarn.setVisible(on_ and ck_eli.isChecked() and not ck_ekl.isChecked())   # ortam sahne ışıklarının yerini alıyor
         QtCore.QTimer.singleShot(0, lambda: fix_left_height())     # fix_left_height aşağıda tanımlı: adı geç çözülsün
 
@@ -687,6 +693,23 @@ def main(lang=None):
     hgl.setColumnStretch(1, 1)
     sg_sync_fields()
     lv.insertWidget(2, hbox)
+    lb_sgi = QtGui.QLabel(T("Gökyüzü renkleri şu an ortam haritasından geliyor; bu geçiş kullanılmıyor."))
+    lb_sgi.setWordWrap(True)
+    lb_sgi.setStyleSheet("color: #e0b050;")
+    hgl.addWidget(lb_sgi, 1, 0, 1, 2)
+
+    def sync_sky(*_a):
+        """Renk geçişi yalnız sonuca etki ettiği durumda açık: aksi halde pasif ve nedeni yazılı."""
+        i_ = cb_env.currentIndex()
+        used = i_ == 0 or (i_ == 1 and ck_sgr.isChecked()) or not (ck_ebg.isChecked() and ck_ere.isChecked())
+        for wd in (sg, cb_spre, cb_sk, sp_sk, cb_ssm, bt_sprev, bt_snext):
+            wd.setEnabled(used)
+        sp_skl.setEnabled(i_ == 0)                                # ortam açıkken ışık ortamdan gelir (Şiddet)
+        lb_sgi.setVisible(not used)
+    cb_env.currentIndexChanged.connect(sync_sky)
+    for _w in (ck_sgr, ck_ebg, ck_ere):
+        _w.toggled.connect(sync_sky)
+    sync_sky()
 
     def sync_floor(*_a):
         on = ck_fl.isChecked()
@@ -1862,6 +1885,7 @@ def main(lang=None):
             sync_soft()                                 # yumuşak gölge kapalıysa yarıçap/çarpan kutuları pasif kalsın
             sync_ao()
             sync_post()
+            sync_sky()
             btn_k.setEnabled(state["out"] is not None)
 
     def apply_post():
@@ -1940,6 +1964,7 @@ def main(lang=None):
         g["ENV_REFLECT"] = ck_ere.isChecked()
         g["ENV_SUN"] = ck_esu.isChecked()
         g["ENV_KEEP_LIGHTS"] = ck_ekl.isChecked()
+        g["ENV_SKY_GRADIENT"] = ck_sgr.isChecked()
         g["REFLECTIONS"] = ck_rf.isChecked()
         g["REFRACTION"] = ck_rr.isChecked()
         g["BOUNCES"] = sp_bn.value()
@@ -1984,7 +2009,7 @@ def main(lang=None):
             _vm._schedule(120)
         except Exception as ex:
             FreeCAD.Console.PrintWarning("RayTrace: canli ortam: %s\n" % ex)
-    for _w in (sp_ei, sp_er, sp_en, ck_ebg, ck_eli, ck_ere, ck_esu, ck_ekl, cb_env, sp_hz, sp_skl, cb_ssm):
+    for _w in (sp_ei, sp_er, sp_en, ck_ebg, ck_eli, ck_ere, ck_esu, ck_ekl, cb_env, sp_hz, sp_skl, cb_ssm, ck_sgr, sp_ee, sp_ea):
         for _sig in ("valueChanged", "toggled", "currentIndexChanged"):
             if hasattr(_w, _sig):
                 getattr(_w, _sig).connect(live_env)

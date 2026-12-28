@@ -22,6 +22,7 @@ ENV_LIGHT = True        # sahneyi aydınlat (gökyüzü ışığı + görünürl
 ENV_REFLECT = True      # yansımalarda kullan
 ENV_SUN = True          # haritadaki güneşi ayrı gölgeli ışık yap
 ENV_SUN_ELEV = 45.0     # hazır gökyüzü: güneş yüksekliği (derece)
+ENV_SKY_GRADIENT = True  # hazır gökyüzü: renkler panelin renk geçişinden (SKY_GRADIENT); False = sabit gündüz mavisi (eski)
 ENV_SUN_AZ = 135.0      # hazır gökyüzü: güneş yönü (derece)
 ENV_SAMPLES = 24        # piksel başına gökyüzü görünürlük ışını
 ENV_KEEP_LIGHTS = False # ortam açıkken sahne ışıkları da kalsın

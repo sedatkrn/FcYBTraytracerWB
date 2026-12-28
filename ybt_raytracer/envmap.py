@@ -14,6 +14,7 @@ import numpy as np
 
 SKY_UP = 0.45
 SUN_CAP = 1.0
+SUN_FULL = 0.2           # renk geçişli gökyüzü: yukarıdan gelen ışık bunun altına inince güneş de söner (karekökle)
 REFL_CAP = 6.0          # yansımada görünen en yüksek ortam parlaklığı
 
 
@@ -124,7 +125,7 @@ def _lum(a):
 class Env(object):
     """Ortam haritası + SH9 + (varsa) güneş. k: poz çarpanı (normalleştirme x kullanıcı yoğunluğu ayrı uygulanır)."""
 
-    def __init__(self, rgb, sun=None, auto_sun=True, name=""):
+    def __init__(self, rgb, sun=None, auto_sun=True, name="", normalize=True):
         a = _shrink(np.asarray(rgb, dtype=np.float32), 2048)
         a = np.maximum(np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0), 0.0)
         self.name = name
@@ -142,7 +143,8 @@ class Env(object):
         coef = np.einsum("hwc,hwk->kc", s8 * dom8[:, :, None], _sh9_basis(d8)).astype(np.float64)   # (9,3)
         self.sh = coef
         up = self.irradiance(np.array([[0.0, 0.0, 1.0]]))[0]
-        norm = SKY_UP / max(float(_lum(up)), 1e-4)
+        self.up = float(_lum(up))                                  # yukarı bakan yüzeye gelen gökyüzü ışığı (normalleştirmeden)
+        norm = SKY_UP / max(self.up, 1e-4) if normalize else 1.0
         self.k = float(norm)
         self.img = a * np.float32(norm)
         self.levels = [self.img]
@@ -271,6 +273,27 @@ def sky_env(sun_elev=45.0, sun_az=135.0, glow=True):
     return Env(img.astype(np.float32), sun=dict(dir=sd, power=e) if sd[2] > 0.02 else None, name="Gökyüzü")
 
 
+def gradient_sky_env(keys, smooth="hermite", sun_elev=45.0, sun_az=135.0):
+    """Panelin gökyüzü renk geçişinden (skygrad) hazır gökyüzü: arka plan, ışık ve yansıma aynı renkler; güneş ve çevresindeki
+    parıltı üstüne eklenir. Parlaklık normalleştirilmez (gece geçişi gece kalır); güneş gökyüzü karardıkça söner."""
+    from . import skygrad
+    h, w = 256, 512
+    d, _ = _dirs_grid(h, w)
+    sky = np.maximum(skygrad.sky_srgb(keys, d[:, 0, 2], smooth), 0.0) ** 2.2             # ufuk altı = ufuk rengi (arka planla aynı)
+    img = np.repeat(sky[:, None, :], w, axis=1)
+    up = Env(img.astype(np.float32), auto_sun=False, normalize=False).up
+    dim = float(min(1.0, up / SUN_FULL)) ** 0.5
+    el, az = np.radians(sun_elev), np.radians(sun_az)
+    sd = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
+    tint = np.array([1.0, 0.93, 0.80])
+    ang = np.arccos(np.clip((d * sd).sum(2), -1.0, 1.0))
+    gl = np.exp(-(ang / np.radians(9.0)) ** 2) * 0.8 + np.exp(-(ang / np.radians(40.0)) ** 2) * 0.12
+    img = img + gl[:, :, None] * tint[None, None, :] * dim * (d[:, :, 2:3] > -0.02)
+    power = tint / float(_lum(tint)) * min(SUN_CAP, 4.0 * max(np.sin(el), 0.0) ** 0.6) * dim
+    return Env(img.astype(np.float32), sun=dict(dir=sd, power=power) if sd[2] > 0.02 and dim > 1e-3 else None,
+               auto_sun=False, name="Gökyüzü", normalize=False)
+
+
 _CACHE = {}
 
 
@@ -303,11 +326,20 @@ def get_env(S):
     if mode == "off":
         return None
     if mode == "sky":
-        key = ("sky", round(float(S.ENV_SUN_ELEV), 2), round(float(S.ENV_SUN_AZ), 2))
-        if key not in _CACHE:
+        el, az = round(float(S.ENV_SUN_ELEV), 2), round(float(S.ENV_SUN_AZ), 2)
+        if bool(getattr(S, "ENV_SKY_GRADIENT", True)):
+            from . import skygrad
+            keys = skygrad.norm_keys(getattr(S, "SKY_GRADIENT", None)) or skygrad.from_two(S.BG_TOP, S.BG_BOTTOM)
+            smooth = "linear" if str(getattr(S, "SKY_SMOOTH", "hermite")) == "linear" else "hermite"
+            key = ("skyg", el, az, smooth, repr(keys))
+        else:
+            keys, key = None, ("sky", el, az)
+        env = _CACHE.get(key)
+        if env is None:                                           # yerel değişken: yansıma sondası başka iş parçacığından da çağırır
+            env = gradient_sky_env(keys, smooth, el, az) if keys is not None else sky_env(el, az)
             _CACHE.clear()
-            _CACHE[key] = sky_env(float(S.ENV_SUN_ELEV), float(S.ENV_SUN_AZ))
-        return _CACHE[key]
+            _CACHE[key] = env
+        return env
     path = str(getattr(S, "ENV_FILE", "") or "")
     if path and not os.path.isfile(path):
         from . import paths as _paths

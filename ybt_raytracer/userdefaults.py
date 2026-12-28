@@ -65,6 +65,8 @@ def _restore_type(key, val):
 def apply(values):
     """Değerleri settings modülüne yazar (bilinmeyen / tür uyuşmayan anahtarlar atlanır)."""
     n = 0
+    if str(values.get("ENV_MODE", "")) == "sky" and "ENV_SKY_GRADIENT" not in values:
+        values = dict(values, ENV_SKY_GRADIENT=False)        # eski kayıt: hazır gökyüzü sabit renkliydi, görüntü değişmesin
     for k, v in values.items():
         if k not in FACTORY:
             continue
