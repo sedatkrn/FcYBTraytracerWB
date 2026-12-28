@@ -1515,8 +1515,19 @@ def main(lang=None):
     hrow.addStretch(1)
     hrow.addWidget(btn_def)
     hrow.addWidget(btn_tb)
-    hrow.addWidget(QtGui.QLabel("Dil / Language:"))
     hrow.addWidget(cb_lang)
+    btn_about = QtGui.QToolButton()                   # sağ üst köşe: hakkında
+    btn_about.setText("i")
+    btn_about.setFixedSize(20, 20)
+    btn_about.setStyleSheet("QToolButton { border: 1px solid #9a9ca2; border-radius: 10px; padding: 0px; font-family: serif; font-style: italic; font-weight: bold; }"
+                            "QToolButton:hover { border-color: #ffffff; background-color: %s; }" % _theme.BTN)
+    btn_about.setToolTip(T("Hakkında: sürüm, bağlantılar, sistem bilgisi"))
+
+    def show_about(*_a):
+        from . import about
+        about.open_dialog(dlg)
+    btn_about.clicked.connect(show_about)
+    hrow.addWidget(btn_about)
     lcol.addLayout(hrow)
     lcol.addLayout(b1)
     lcol.addLayout(b2)

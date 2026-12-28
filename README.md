@@ -245,7 +245,7 @@ ybt_raytracer/
   freecad_scene.py   FreeCAD -> üçgen, kamera, ışıklar
   materials.py / matlib.py  malzeme kütüphanesi       textures.py / procedural.py  dokular
   preset_ui.py / matdrop.py  malzeme listesi, sürükle-bırak   matpreview.py  küçük resimler
-  ui.py              ayar paneli               surface_ui.py  malzeme penceresi
+  ui.py / about.py   ayar paneli, hakkında               surface_ui.py  malzeme penceresi
   cameraobj.py / lightobj.py / sceneobj.py     ağaçtaki YBT nesneleri
   camera_ui.py / light_ui.py / rig_gizmo.py    özellik pencereleri, gizmo
   viewmat*.py viewao.py viewshadow.py viewmirror.py viewprobe.py viewbg.py viewflare.py   görünümde malzemeler (GLSL)
