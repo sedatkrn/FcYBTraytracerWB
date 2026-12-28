@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://www.freecad.org/"><img src="https://img.shields.io/badge/FreeCAD-1.0%2B-blue" alt="FreeCAD 1.0+"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-1.8.2-green" alt="sürüm 1.8.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-1.9.0-green" alt="sürüm 1.9.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-lightgrey" alt="lisans MIT"></a>
 </p>
 
@@ -74,6 +74,7 @@ Tezgâh listesinde kendi ikonu, araç çubuğu ve menüsüyle **YBT Raytracer** 
 | **Kamera**, **Kameradan Bak**, **Kamerayı Güncelle** | ağaçta kamera nesnesi, görüş piramidi, alan derinliği |
 | **Kamera / Işık Özellikleri** | seçili nesnenin ayar penceresi |
 | **Malzemeler** | yüzey ve doku düzenleyici |
+| **Malzeme Listesi** | 202 hazır malzeme, resimleriyle; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca atanır |
 | **Görünümde Malzemeler** | 3B görünümde gerçek zamanlı GLSL önizleme (basılı kalan düğme) |
 | **Görünüm Ayarları** | önizlemenin makineye özgü anahtarları (gölge sayısı, yansıma, AO, HDRI arka planı ve çözünürlüğü) |
 | **Sahne Editörü** | zaman çizelgesi, hareket izleri, oynatma, video |
@@ -104,7 +105,7 @@ Aynı komutlar her tezgâhta *Macro* menüsünde ve araç çubuğunda da bulunur
 ### Malzeme ve doku
 - **Malzemeler (Surface) penceresi**: renk, diffuse, specular, glossiness, metal, yansıma, saydamlık, IOR, kendi ışığı (luminosity), bump, vernik; hazır kütüphane, kendi malzemelerin, kopyala/yapıştır, **boya kovası**
 - **LightWave tarzı Doku Düzenleyici**: her kanal için çok katmanlı doku (görüntü ya da prosedürel), blend modları, projeksiyon (küp / düzlemsel / silindirik / küresel), ölçek-konum-dönme, otomatik boyutlandır, döşeme (tekrar / ayna / **stokastik** — tekrarı gizler), katman önizlemesi
-- **Prosedürel dokular**: türbülans, fraktal, damar, mermer, ahşap, dama, ızgara, nokta, tuğla, dalga
+- **22 prosedürel doku**: türbülans, fraktal, damar, ince damar, mermer, ahşap, dama, ızgara, nokta, tuğla, dalga, hücre, çatlak, çekiç izi, fırça izi, dokuma, karo, petek, kalas, tırtıl, baklava sac, düz çizgi
 - Doku nesnenin **yerel çerçevesinde** izdüşer: nesne dönünce doku da döner
 - **Önizlemede tıkla-seç**: render üzerinde bir parçaya tıklayın, malzeme listesinde seçilsin
 - **Benzer nesneler**: aynı şekle sahip kopyalar ×N olarak işaretlenir, tek hamlede malzeme atanır
@@ -122,6 +123,7 @@ render ile **aynı hesapla** çizilir: tüm yüzey ayarları, her kanaldaki doku
 ortam yansıması, **gölgeler**, **ortam tıkanıklığı (AO)**, **düzlemsel yansıma** (zemin), **küp yansıma sondası**
 ve **kırılma**. **HDRI arka planda** da çizilir: render ile aynı döndürme, yoğunluk ve pozlama, yansımalarla aynı
 hizada (Görünüm Ayarları'ndan kapatılabilir; ortografik kamerada 45 derecelik sanal bir perspektifle çizilir).
+Işıkların **lens flare**'ı da görünümde çizilir. Önizleme belgeye özeldir: her belge kendi açık / kapalı durumunu korur.
 Malzemeler penceresinde bir değer değişince görünüm hemen güncellenir; belgeye hiçbir şey yazılmaz.
 Görünümde olmayanlar: GI, sanal zemin, render'ın kenar yumuşatması.
 
@@ -220,7 +222,7 @@ Hazır örnek: [`examples/FC_ybt_turntable.FCMacro`](examples/FC_ybt_turntable.F
 - Kırılma kapalı gövdelerde doğru çalışır; cam altında ışık odaklanması (kostik) yok, gölge camdan yarı saydam geçer.
 - Dolaylı ışık tek sekmelidir; kapalı iç mekânlarda derin köşeler koyu kalabilir (ortam ışığı dolgu olarak kullanılır).
 - Sahne hazırlığı (üçgenleme, karo/ızgara/küme ağacı) tek çekirdekte.
-- Godot köprüsü prosedürel doku katmanlarını ve gri kanal dokularını henüz aktarmaz.
+- Godot ve Cycles köprüleri prosedürel doku katmanlarını henüz aktarmaz (malzeme düz renk çıkar); Godot gri kanal dokularını da aktarmaz.
 - Görünüm motoruyla video alırken çözünürlük görünümün boyutudur ve pencere ekranda açık kalmalıdır.
 - HDRI dosyaları büyükse (8k) ilk okuma birkaç saniye sürer; küçültülmüş hali önbelleğe alınır.
 
@@ -241,11 +243,12 @@ ybt_raytracer/
   postfx.py          lens flare, bloom         output.py   PNG yazıcı
   envmap.py          HDRI / ortam              skygrad.py  gökyüzü geçişi
   freecad_scene.py   FreeCAD -> üçgen, kamera, ışıklar
-  materials.py       malzeme kütüphanesi       textures.py / procedural.py  dokular
+  materials.py / matlib.py  malzeme kütüphanesi       textures.py / procedural.py  dokular
+  preset_ui.py / matdrop.py  malzeme listesi, sürükle-bırak   matpreview.py  küçük resimler
   ui.py              ayar paneli               surface_ui.py  malzeme penceresi
   cameraobj.py / lightobj.py / sceneobj.py     ağaçtaki YBT nesneleri
   camera_ui.py / light_ui.py / rig_gizmo.py    özellik pencereleri, gizmo
-  viewmat*.py viewao.py viewshadow.py viewmirror.py viewprobe.py viewbg.py   görünümde malzemeler (GLSL)
+  viewmat*.py viewao.py viewshadow.py viewmirror.py viewprobe.py viewbg.py viewflare.py   görünümde malzemeler (GLSL)
   viewsettings.py    görünüm ayarları          viewcapture.py  görünümün kaydı
   anim.py            zaman çizelgesi, izler    sceneeditor.py  Sahne Editörü
   video.py / videoui.py   kare döngüsü, mp4/webm/gif
@@ -330,6 +333,7 @@ An Assembly simulation or keyframes in the Scene Editor are rendered to **MP4 / 
 | **Camera**, **Look Through**, **Update Camera** | camera object, view frustum, depth of field |
 | **Camera / Light Properties** | property window of the selected object |
 | **Materials** | surface and texture editor |
+| **Material List** | 202 built-in materials with pictures; drag a picture onto a body in the 3D view to assign it |
 | **Materials in Viewport** | real-time GLSL preview in the 3D view (toggle button) |
 | **View Settings** | per-machine switches for the preview (shadow count, reflections, AO, HDRI background and resolution) |
 | **Scene Editor** | timeline, motion tracks, playback, video |
@@ -360,7 +364,7 @@ The same commands are also in the *Macro* menu and toolbar of every workbench.
 ### Materials and textures
 - **Materials (Surface) window**: colour, diffuse, specular, glossiness, metal, reflection, transparency, IOR, luminosity, bump, clearcoat; built-in library, your own materials, copy/paste, **paint bucket**
 - **LightWave-style Texture Editor**: multi-layer textures per channel (image or procedural), blend modes, projection (cubic / planar / cylindrical / spherical), scale-position-rotation, automatic sizing, tiling (repeat / mirror / **stochastic** — hides repetition), layer preview
-- **Procedural textures**: turbulence, fractal noise, veins, marble, wood, checker, grid, dots, bricks, ripples
+- **22 procedural textures**: turbulence, fractal noise, veins, thin veins, marble, wood, checker, grid, dots, bricks, ripples, cells, cracks, hammer marks, brush marks, weave, tiles, hexagons, planks, knurl, tread plate, straight lines
 - Textures project in the object's **local frame**: rotate the object and the texture rotates with it
 - **Click-to-select on the preview**: click a part in the render and it is selected in the material list
 - **Similar objects**: copies of the same shape are marked ×N, so one action assigns a material to all of them
@@ -379,7 +383,7 @@ as the render**: all surface settings, texture layers on every channel, bump, cl
 The **HDRI is drawn in the background** too, with the same rotation, intensity and exposure as the render and aligned
 with the reflections (it can be switched off in View Settings; with an orthographic camera it is drawn through a
 virtual 45 degree perspective). Changing a value in the Materials window updates the view immediately; nothing is
-written to the document. Not in the viewport: GI, virtual floor, the render's anti-aliasing.
+written to the document. The **lens flare** of the lights is drawn too, and each document keeps its own on / off state. Not in the viewport: GI, virtual floor, the render's anti-aliasing.
 
 ### Scene Editor and video
 - Timeline, item list, playback, FPS and render range
@@ -470,7 +474,7 @@ Ready-made example: [`examples/FC_ybt_turntable.FCMacro`](examples/FC_ybt_turnta
 - Refraction works correctly on closed bodies; no caustics, shadows pass through glass as partial shade.
 - Indirect light is single-bounce; deep corners of closed interiors can stay dark (use ambient light as fill).
 - Scene preparation (tessellation, tile/grid/cluster build) is single-threaded.
-- The Godot bridge does not transfer procedural texture layers or greyscale-channel textures yet.
+- The Godot and Cycles bridges do not transfer procedural texture layers yet (the material comes out in a flat colour); Godot does not transfer greyscale-channel textures either.
 - When capturing video with the viewport engine the resolution is the view's size and the window must stay on screen.
 - Large (8k) HDRI files take a few seconds on first load; a reduced copy is cached.
 
