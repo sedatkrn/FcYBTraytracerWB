@@ -65,6 +65,7 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=No
     lst.setIconSize(QtCore.QSize(ICON, ICON))
     lst.setGridSize(QtCore.QSize(ICON + 18, ICON + 40))
     lst.setWordWrap(True)
+    lst.setTextElideMode(QtCore.Qt.ElideNone)                  # uzun ad iki satıra sığar, "..." ile kesilmesin
     lst.setUniformItemSizes(True)
     lay.addWidget(lst, 1)
     hint = QtGui.QLabel(hint_text or T("Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata  ·  Gövdeye sürükle: ata"))
@@ -145,6 +146,7 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=No
             it.setData(QtCore.Qt.UserRole + 1, k)
             it.setToolTip(shown(n))
             it.setTextAlignment(QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop)
+            it.setSizeHint(QtCore.QSize(ICON + 16, ICON + 38))
             lst.addItem(it)
             if n == cur:
                 lst.setCurrentItem(it)
