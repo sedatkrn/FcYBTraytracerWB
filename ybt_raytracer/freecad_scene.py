@@ -538,7 +538,7 @@ class PlacementProbe(object):
         self.doc = doc
         self.onames, self._readers = [], []
         self.trusted = True
-        mlib = _mats.library()
+        mlib = _mats.library(doc)
         for it in _gather(doc, lambda s: None, _nostatus, with_root=True):
             o, tgt, shp, sub, root = it
             if not _mats.included(o) or not _item_included(o, tgt, shp, mlib):
@@ -599,7 +599,7 @@ def collect_placements(doc):
         pass
     items = _gather(doc, lambda s: None, nostatus)
     items = [it for it in items if _mats.included(it[0])]
-    mlib = _mats.library()
+    mlib = _mats.library(doc)
     onames, opls = [], []
     for (o, tgt, shp, sub) in items:
         if not _item_included(o, tgt, shp, mlib):         # collect_scene'deki "invisible" atlamasıyla aynı kural
@@ -664,7 +664,7 @@ def collect_scene(doc, status=_nostatus, tess_cache=None, camera=None, aspect=No
             % (len(items), t1 - t0, bb.DiagonalLength, tol))
     tris, cols, alps, mids, oids, onames, orots, opls = [], [], [], [], [], [], [], []
     mtable, mindex = [], {}
-    mlib = _mats.library()
+    mlib = _mats.library(doc)
     invisible = []
     ntri = 0
     diag_left = [2]

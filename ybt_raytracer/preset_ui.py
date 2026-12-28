@@ -1,0 +1,144 @@
+# -*- coding: utf-8 -*-
+"""Görselli malzeme listesi: kütüphanedeki malzemeler küçük resimleriyle (matpreview). Malzemeler penceresinden açılır.
+
+Tıkla = düzenleyiciye yükle, çift tıkla = seçili nesnelere ata. Resmi olmayan (kullanıcı) malzemeler arka planda çizilir."""
+import threading
+
+from . import materials as M
+from . import matpreview as P
+from . import theme as _theme
+from .i18n import T
+
+ICON = 96
+
+
+def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
+    """Pencereyi kurar ve gösterir. on_load(ad) / on_assign(ad): tıklama / çift tıklama. floor(): sanal zeminin malzeme adı.
+    Döner: pencere; `refresh_items()` kütüphane değişince listeyi yeniler."""
+    from PySide import QtCore, QtGui
+
+    dlg = QtGui.QDialog(parent)
+    dlg.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinimizeButtonHint)
+    dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
+    dlg.setWindowTitle(T("Görselli malzeme listesi"))
+    lay = QtGui.QVBoxLayout(dlg)
+    lay.setContentsMargins(6, 6, 6, 6)
+    row = QtGui.QHBoxLayout()
+    cb = QtGui.QComboBox()
+    cb.addItem(T("Tümü"), "*")
+    for cat, _names in M.CATEGORIES:
+        cb.addItem(T(cat), cat)
+    cb.addItem(T("Benim malzemelerim"), "+")
+    cb.addItem(T("Bu dosyada kullanılanlar"), "=")
+    ed = QtGui.QLineEdit()
+    ed.setPlaceholderText(T("Ara..."))
+    ed.setClearButtonEnabled(True)
+    row.addWidget(cb, 1)
+    row.addWidget(ed, 1)
+    lay.addLayout(row)
+    lst = QtGui.QListWidget()
+    lst.setViewMode(QtGui.QListView.IconMode)
+    lst.setMovement(QtGui.QListView.Static)
+    lst.setResizeMode(QtGui.QListView.Adjust)
+    lst.setIconSize(QtCore.QSize(ICON, ICON))
+    lst.setGridSize(QtCore.QSize(ICON + 18, ICON + 40))
+    lst.setWordWrap(True)
+    lst.setUniformItemSizes(True)
+    lay.addWidget(lst, 1)
+    hint = QtGui.QLabel(T("Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata"))
+    hint.setStyleSheet("color: #85858a;")
+    lay.addWidget(hint)
+
+    blank = QtGui.QPixmap(ICON, ICON)
+    blank.fill(QtGui.QColor(_theme.FIELD))
+    st = {"alive": True, "jobs": [], "done": [], "thread": None, "lock": threading.Lock()}
+    icons = {}                                                  # özet -> QIcon
+
+    def worker():
+        while st["alive"]:
+            with st["lock"]:
+                if not st["jobs"]:
+                    st["thread"] = None
+                    return
+                k, mat = st["jobs"].pop(0)
+            try:
+                path = P.make(mat)
+            except Exception as ex:
+                print("YBT malzeme resmi: %s: %s" % (type(ex).__name__, ex))
+                path = None
+            st["done"].append((k, path))
+
+    def icon_for(mat):
+        """(özet, ikon): resim yoksa boş kutu, çizimi sıraya alınır."""
+        k = P.key_of(mat)
+        if k not in icons:
+            p = P.find(mat)
+            pm = QtGui.QPixmap(p) if p else QtGui.QPixmap()
+            if pm.isNull():
+                icons[k] = QtGui.QIcon(blank)
+                with st["lock"]:
+                    st["jobs"].append((k, mat))
+                    if st["thread"] is None:
+                        st["thread"] = threading.Thread(target=worker, daemon=True)
+                        st["thread"].start()
+            else:
+                icons[k] = QtGui.QIcon(pm.scaled(ICON, ICON, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+        return k, icons[k]
+
+    def poll():
+        while st["done"]:
+            k, path = st["done"].pop(0)
+            pm = QtGui.QPixmap(path) if path else QtGui.QPixmap()
+            if pm.isNull():
+                continue
+            icons[k] = QtGui.QIcon(pm.scaled(ICON, ICON, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+            for i in range(lst.count()):
+                it = lst.item(i)
+                if it.data(QtCore.Qt.UserRole + 1) == k:
+                    it.setIcon(icons[k])
+
+    def refresh_items(*_a):
+        cur = lst.currentItem().data(QtCore.Qt.UserRole) if lst.currentItem() is not None else None
+        lib, user = M.library(doc), M.load_user()
+        flt, sel = ed.text().strip().lower(), cb.currentData()
+        shown = lambda n: T(n) if n in M.BUILTIN else n
+        if sel == "*":
+            names = list(lib)
+        elif sel == "+":
+            names = [n for n in lib if n in user or n not in M.BUILTIN]
+        elif sel == "=":
+            used = {M.assigned(o) for o in doc.Objects} | {floor()}
+            names = [n for n in lib if n in used]
+        else:
+            names = [n for n in dict(M.CATEGORIES).get(sel, []) if n in lib]
+        lst.clear()
+        for n in sorted(names, key=lambda n: M.sort_key(shown(n))):
+            if flt and flt not in shown(n).lower():
+                continue
+            k, ic = icon_for(lib[n])
+            it = QtGui.QListWidgetItem(ic, shown(n))
+            it.setData(QtCore.Qt.UserRole, n)
+            it.setData(QtCore.Qt.UserRole + 1, k)
+            it.setToolTip(shown(n))
+            it.setTextAlignment(QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop)
+            lst.addItem(it)
+            if n == cur:
+                lst.setCurrentItem(it)
+
+    cb.currentIndexChanged.connect(refresh_items)
+    ed.textChanged.connect(refresh_items)
+    lst.itemClicked.connect(lambda it: on_load(it.data(QtCore.Qt.UserRole)))
+    lst.itemDoubleClicked.connect(lambda it: on_assign(it.data(QtCore.Qt.UserRole)))
+    tm = QtCore.QTimer(dlg)
+    tm.timeout.connect(poll)
+    tm.start(200)
+    dlg.finished.connect(lambda *_a: st.__setitem__("alive", False))
+    dlg.destroyed.connect(lambda *_a: st.__setitem__("alive", False))
+    dlg.refresh_items = refresh_items
+    dlg._ybt = dict(cat=cb, search=ed, list=lst, state=st)
+    _theme.apply(dlg)
+    _theme.fix_combos(dlg)
+    refresh_items()
+    dlg.resize(4 * (ICON + 18) + 40, 620)
+    dlg.show()
+    return dlg

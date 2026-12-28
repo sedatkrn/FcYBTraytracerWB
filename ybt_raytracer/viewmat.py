@@ -982,7 +982,7 @@ def _material_for(o, tgt):
         if x is not None and x.Name in ov:
             return ov[x.Name]
     name = M.assigned(o) or M.assigned(tgt)
-    return M.get(name) if name else None
+    return M.get(name, doc=getattr(o, "Document", None)) if name else None
 
 
 def _gl_widget():

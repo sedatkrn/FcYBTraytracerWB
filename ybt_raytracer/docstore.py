@@ -3,7 +3,7 @@
 'Meta' özelliğine (FCStd içinde saklanır) JSON olarak yazılır; belge başka bilgisayarda açılınca geri gelir.
 
   Meta["YBTSettings"]   panel ayarları (userdefaults.snapshot, makineye özgü anahtarlar hariç)
-  Meta["YBTMaterials"]  belgedeki nesnelere atanmış malzemelerin tanımları (kullanıcı kütüphanesinde olmayan adlar buradan gelir)
+  Meta["YBTMaterials"]  belgedeki nesnelere atanmış malzemelerin tanımları (kütüphanedeki aynı addan önceliklidir)
 """
 import json
 from . import settings as S
@@ -40,15 +40,55 @@ def save(doc):
         return False
     snap = {k: v for k, v in _ud.snapshot().items() if k not in _SKIP}
     ch = _put(doc, K_SET, json.dumps(snap, ensure_ascii=False, sort_keys=True))
+    return save_materials(doc, str(getattr(S, "FLOOR_MATERIAL", "") or "")) or ch
+
+
+def _dump(defs):
+    return json.dumps({n: dict(m, color=list(m["color"]) if m.get("color") else None) for n, m in defs.items()},
+                      ensure_ascii=False, sort_keys=True)
+
+
+def put_material(doc, name, mat):
+    """Tek tanımı belgeye hemen yazar (düzenleyicide değişen malzeme; belgenin tanımı kütüphaneden önceliklidir)."""
+    defs = dict(doc_materials(doc))
+    defs[name] = M.normalize(mat)
+    return _put(doc, K_MAT, _dump(defs))
+
+
+def save_materials(doc, floor=None):
+    """Belgede KULLANILAN malzemelerin tanımlarını belgeye yazar, kullanılmayanları çıkarır (değişmediyse dokunmaz).
+    floor: sanal zeminin malzeme adı; None = belgede saklı ayarlardaki."""
+    m = _meta(doc) if doc is not None else None
+    if m is None:
+        return False
     try:
-        lib = M.library()
-        used = {M.assigned(o) for o in doc.Objects} | {str(getattr(S, "FLOOR_MATERIAL", "") or "")}   # sanal zeminin malzemesi de
-        names = sorted(n for n in used if n and n in lib)
-        defs = {n: dict(lib[n], color=list(lib[n]["color"]) if lib[n].get("color") else None) for n in names}
-        ch = _put(doc, K_MAT, json.dumps(defs, ensure_ascii=False, sort_keys=True)) or ch
+        if floor is None:
+            floor = str(json.loads(m.get(K_SET) or "{}").get("FLOOR_MATERIAL") or "")
+        used = {M.assigned(o) for o in doc.Objects} | {floor}
+        lib = M.library(doc)
+        defs = {n: lib[n] for n in used if n and n in lib}
+        if not defs and K_MAT not in m:
+            return False
+        return _put(doc, K_MAT, _dump(defs))
     except Exception:
-        pass
-    return ch
+        return False
+
+
+class _SaveObs(object):
+    """Dosya kaydedilmeden hemen önce malzeme tanımlarını belgeye yazar (render alınmamış, pencere kapatılmamış olsa da)."""
+
+    def slotStartSaveDocument(self, doc, _name):
+        save_materials(doc)
+
+
+_OBS = []
+
+
+def watch_saves():
+    if not _OBS:
+        import FreeCAD
+        _OBS.append(_SaveObs())
+        FreeCAD.addDocumentObserver(_OBS[0])
 
 
 def load_settings(doc):
@@ -67,23 +107,26 @@ def load_settings(doc):
     return _ud.apply(vals) > 0
 
 
-_CACHE = {"raw": None, "lib": {}}
+_CACHE = {}
 
 
-def doc_materials():
-    """Etkin belgeye gömülü malzeme tanımları (normalize edilmiş sözlük); yoksa {}."""
+def doc_materials(doc=None):
+    """Belgeye gömülü malzeme tanımları (normalize edilmiş sözlük); yoksa {}. doc None: etkin belge."""
     try:
-        import FreeCAD
-        doc = FreeCAD.ActiveDocument
+        if doc is None:
+            import FreeCAD
+            doc = FreeCAD.ActiveDocument
         raw = dict(doc.Meta).get(K_MAT) if doc is not None else None
     except Exception:
         raw = None
-    if raw != _CACHE["raw"]:
-        lib = {}
-        if raw:
-            try:
-                lib = {k: M.normalize(v) for k, v in json.loads(raw).items()}
-            except Exception:
-                lib = {}
-        _CACHE["raw"], _CACHE["lib"] = raw, lib
-    return _CACHE["lib"]
+    if not raw:
+        return {}
+    if raw not in _CACHE:
+        try:
+            lib = {k: M.normalize(v) for k, v in json.loads(raw).items()}
+        except Exception:
+            lib = {}
+        if len(_CACHE) > 8:
+            _CACHE.clear()
+        _CACHE[raw] = lib
+    return _CACHE[raw]

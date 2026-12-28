@@ -322,6 +322,9 @@ def _disk_cache(path, reader):
 
 def get_env(S):
     """Ayarlardan (settings) ortam nesnesi; kapalıysa None. Dosya/parametre aynıysa önbellekten."""
+    env = getattr(S, "_ENV_OBJ", None)                          # hazır ortam nesnesi (malzeme küçük resimlerinin stüdyosu)
+    if env is not None:
+        return env
     mode = str(getattr(S, "ENV_MODE", "off"))
     if mode == "off":
         return None

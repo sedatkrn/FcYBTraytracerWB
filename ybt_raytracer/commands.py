@@ -739,6 +739,11 @@ def register():
         viewlight.start()                                 # görünümde ışık önizlemesi (YBT sahnesi olan belgede)
     except Exception:
         pass
+    try:
+        from . import docstore
+        docstore.watch_saves()                            # malzeme tanımları dosya kaydedilirken belgeye gömülsün
+    except Exception:
+        pass
     if global_toolbar_enabled() and hasattr(Gui, "addWorkbenchManipulator"):
         try:
             Gui.addWorkbenchManipulator(_Manipulator())

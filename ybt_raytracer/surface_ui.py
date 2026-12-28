@@ -11,6 +11,7 @@ from . import theme as _theme
 from . import textures as _tex
 from . import paths as _paths
 from . import procedural as _proc
+from .matpreview import studio_settings
 
 PREVIEW_DELAY_MS = 600    # parametre (sürgü/sayı) değişiminden sonra önizleme bu kadar sessizlik beklenince yenilenir
 
@@ -61,8 +62,8 @@ def _cube_tris(side=1.7, rot=np.radians(32.0)):
     return np.array(out)
 
 
-def _preview_scene(mat, shape="sphere"):
-    """Zemin üstünde bir küre (ya da küp); zemin dama deseni (yansıma/kırılma/saydamlık görünsün)."""
+def _scaled_layers(mat):
+    """Doku boylarını önizleme numunesinin ölçeğine indirilmiş malzeme kopyası."""
     mat = dict(mat)
     mat["tex_layers"] = {k: [dict(L) for L in ls] for k, ls in (mat.get("tex_layers") or {}).items()}
     for _ls in mat["tex_layers"].values():                   # önizleme nesnesi ~2 birim: doku tekrarı 1 birim (ya da mm/100)
@@ -70,6 +71,12 @@ def _preview_scene(mat, shape="sphere"):
             _L["tex_scale"] = (1.0 if _L.get("type") == "image" else 0.0) if _L.get("tex_scale", 0.0) <= 0 else _L["tex_scale"] / 100.0
             for _k in ("tex_px", "tex_py", "tex_pz"):
                 _L[_k] = _L.get(_k, 0.0) / 100.0
+    return mat
+
+
+def _preview_scene(mat, shape="sphere"):
+    """Zemin üstünde bir küre (ya da küp); zemin dama deseni (yansıma/kırılma/saydamlık görünsün)."""
+    mat = _scaled_layers(mat)
     nu, nv = 48, 24
     th = np.linspace(0, 2 * np.pi, nu + 1)
     ph = np.linspace(0, np.pi, nv + 1)
@@ -105,34 +112,21 @@ def _preview_scene(mat, shape="sphere"):
 
 
 def render_preview(mat, w=280, h=210, shape="sphere", fast=False):
-    """Malzemeyi küre (shape="cube": küp) üzerinde çizer. Döner: (h,w,3) uint8. Genel ayarlar geçici olarak değiştirilip geri yüklenir.
+    """Malzemeyi küre (shape="cube": küp) üzerinde çizer. Döner: (h,w,3) uint8. Panelin / sahnenin ayarlarından bağımsızdır.
     fast=True: sürgü sürüklenirken anlık geri bildirim için tek sekmeli (1 yansıma/kırılma), gölgesiz taslak (çağıran küçük w, h verir)."""
     from .render import render
     sc = _preview_scene(mat, shape)
-    saved = {k: getattr(S, k) for k in ("LIGHTS", "AMBIENT", "AMBIENT_COLOR", "FLOOR", "AA", "BOUNCES", "GLASS", "SMOOTH",
-                                        "THREADS", "REFLECT_GLASS", "REFLECT_SURF", "IOR", "REFLECTIONS", "REFRACTION", "SPEC", "SHININESS",
-                                        "AO", "SOFT_SHADOW", "TONEMAP", "EXPOSURE", "ENV_MODE", "FLARE", "BLOOM")}
-    from . import postfx as _pf
-    last_post = _pf.LAST                                        # malzeme önizlemesi, render penceresinin son görüntüsünün efekt kaydını ezmesin
-    try:
-        S.FLARE, S.BLOOM = False, False
-        S.LIGHTS = [dict(on=True, h=-35.0, v=45.0, color=(1, 1, 1), power=0.85, shadow=True),
-                    dict(on=True, h=50.0, v=-5.0, color=(1, 1, 1), power=0.25, shadow=False),
-                    dict(on=True, h=180.0, v=25.0, color=(1, 1, 1), power=0.4, shadow=False)]
-        S.AMBIENT, S.AMBIENT_COLOR = 0.3, (1.0, 1.0, 1.0)
-        S.ENV_MODE = "off"
-        S.AO, S.SOFT_SHADOW, S.TONEMAP, S.EXPOSURE = False, 0.0, "none", 1.0      # önizleme hep hızlı: ana pencerenin AO / yumuşak gölge ayarları yansımasın
-        S.FLOOR, S.AA, S.BOUNCES, S.GLASS, S.SMOOTH, S.THREADS = False, 0, (1 if fast else 3), True, True, 1
-        S.REFLECT_GLASS, S.REFLECT_SURF, S.IOR = 1.0, 0.0, 1.5
-        S.REFLECTIONS, S.REFRACTION = True, True
-        pos = np.array([0.0, -5.2, 2.6])
-        tgt = np.array([0.0, 0.0, 0.85])
-        cam = dict(pos=pos, fwd=(tgt - pos), up=np.array([0.0, 0.0, 1.0]), persp=True, size=np.radians(38))
-        return render(sc, cam, w, h, shadows=not fast, tile=S.TILE)
-    finally:
-        for k, v in saved.items():
-            setattr(S, k, v)
-        _pf.LAST = last_post
+    # Ayarların tamamı fabrika değerinden başlar (settings modülüne dokunulmaz): sahnenin ışık nesneleri, GI, gökyüzü ışığı
+    # ya da sonradan eklenecek bir ayar önizlemeye karışmaz; o sırada süren render da önizlemenin ayarlarından etkilenmez.
+    ns = studio_settings(
+        LIGHTS=[dict(on=True, h=-35.0, v=45.0, color=(1, 1, 1), power=0.85, shadow=True),
+                dict(on=True, h=50.0, v=-5.0, color=(1, 1, 1), power=0.25, shadow=False),
+                dict(on=True, h=180.0, v=25.0, color=(1, 1, 1), power=0.4, shadow=False)],
+        AMBIENT=0.3, AA=0, BOUNCES=(1 if fast else 3))
+    pos = np.array([0.0, -5.2, 2.6])
+    tgt = np.array([0.0, 0.0, 0.85])
+    cam = dict(pos=pos, fwd=(tgt - pos), up=np.array([0.0, 0.0, 1.0]), persp=True, size=np.radians(38))
+    return render(sc, cam, w, h, shadows=not fast, tile=S.TILE, settings=ns)
 
 
 # ---------------------------------------------------------------- pencere
@@ -209,7 +203,8 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             pass
         try:
             from . import docstore
-            docstore.save(FreeCAD.ActiveDocument)               # kullanılan malzeme tanımları belgeyle birlikte saklanır
+            docstore.save_materials(doc)                        # kullanılan malzeme tanımları belgeyle birlikte saklanır
+            docstore.save(FreeCAD.ActiveDocument)
         except Exception:
             pass
     dlg.finished.connect(_save_doc)
@@ -275,7 +270,13 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
     btn_paint.setToolTip(T("Açıkken ana penceredeki render önizlemesinde bir parçaya tıklayınca, aşağıda düzenlenen malzeme "
                            "o parçaya atanır. Kapalıyken tıklama yalnızca parçayı listede seçer."))
     left.addWidget(btn_paint)
-    left.addWidget(QtGui.QLabel("<b>%s</b>" % T("Malzeme kütüphanesi")))
+    lrow = QtGui.QHBoxLayout()
+    lrow.addWidget(QtGui.QLabel("<b>%s</b>" % T("Malzeme kütüphanesi")))
+    lrow.addStretch(1)
+    btn_vis = QtGui.QPushButton(T("Görselli liste..."))
+    btn_vis.setToolTip(T("Malzemeleri küçük resimleriyle gösteren pencereyi açar"))
+    lrow.addWidget(btn_vis)
+    left.addLayout(lrow)
     lst = QtGui.QListWidget()
     left.addWidget(lst, 3)
     ck_auto = QtGui.QCheckBox(T("Değişiklikleri seçili nesnelere otomatik uygula"))
@@ -1329,7 +1330,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
 
     def refresh_lib(select=None):
         lst.clear()
-        lib = M.library()
+        lib = M.library(doc)
         user = M.load_user()
         shown = set()
 
@@ -1363,6 +1364,27 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             add_header(T("Benim malzemelerim"))
             for n in mine:
                 add_item(n)
+        vis = st.get("vis")
+        if vis is not None:
+            vis.refresh_items()
+
+    def open_visual(*_a):
+        """Görselli malzeme listesi (açıksa öne getirir)."""
+        vis = st.get("vis")
+        if vis is not None:
+            vis.raise_()
+            vis.activateWindow()
+            return
+        from .preset_ui import open_presets
+
+        def load(n):
+            m = M.get(n, doc=doc)
+            if m is not None:
+                fill_editor(n, m)
+                msg(T("Malzeme yüklendi: %s") % display_name(n))
+        st["vis"] = open_presets(dlg, doc, load, lambda n: (load(n), do_assign()), floor_mat)
+        st["vis"].finished.connect(lambda *_a: st.__setitem__("vis", None))
+    btn_vis.clicked.connect(open_visual)
 
     def sel_objects():
         return [o for o in (doc.getObject(it.data(0, QtCore.Qt.UserRole)) for it in tree.selectedItems()
@@ -1379,6 +1401,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
     def set_floor_mat(name):
         """Sanal zeminin malzemesi (render ayarı; belgeyle saklanır). Ana penceredeki 'Yüzey' etiketi de güncellenir."""
         S.FLOOR_MATERIAL = name or ""
+        embed()
         md = getattr(FreeCAD, "_raytrace_dlg", None)
         try:
             if md is not None and hasattr(md, "_ybt_floor_refresh"):
@@ -1386,7 +1409,16 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         except Exception:
             pass
 
+    def embed():
+        """Kullanılan malzemelerin tanımları belgeye hemen yazılsın (dosya kaydedilince içinde olsun)."""
+        try:
+            from . import docstore
+            docstore.save_materials(doc, floor_mat() if doc is FreeCAD.ActiveDocument else None)
+        except Exception:
+            pass
+
     def changed():
+        embed()
         refresh_tree()
         if on_change is not None:
             on_change()
@@ -1406,7 +1438,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         """Ad alanı boşsa otomatik ad ver (adsız malzeme atanamıyordu: değişiklikler sessizce kayboluyordu)."""
         if ed_name.text().strip():
             return
-        lib = M.library()
+        lib = M.library(doc)
         base = T("Zemin yüzeyi") if floor else T("Yeni yüzey")
         n, k = base, 1
         while n in lib:
@@ -1423,7 +1455,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             msg(T("Önce malzemeye bir ad verin."))
             return None
         cur = M.normalize(st["mat"])
-        lib = M.library()
+        lib = M.library(doc)
         if name in lib and M.normalize(lib[name]) == cur:
             return name
         if name in M.BUILTIN:                       # hazır malzemenin üzerine yazma: kopya adıyla kaydet
@@ -1432,6 +1464,11 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         user = M.load_user()
         user[name] = cur
         M.save_user(user)
+        try:
+            from . import docstore
+            docstore.put_material(doc, name, cur)
+        except Exception:
+            pass
         refresh_lib(name)
         return name
 
@@ -1567,7 +1604,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
 
     def do_new():
         """LightWave 'New Surface': gri (%70), yayılı %100, parlaklık yok, yansıma/saydamlık yok, dokusuz yeni yüzey."""
-        lib = M.library()
+        lib = M.library(doc)
         base = T("Yeni yüzey")
         n, k = base, 1
         while n in lib:
@@ -1597,7 +1634,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         n = it.data(QtCore.Qt.UserRole)
         if n is None:                                       # kategori başlığı
             return
-        m = M.get(n)
+        m = M.get(n, doc=doc)
         if m is not None:
             fill_editor(n, m)
             msg(T("Malzeme yüklendi: %s") % display_name(n))
@@ -1680,7 +1717,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             k_ = its[0].data(0, QtCore.Qt.UserRole)
             o = doc.getObject(k_) if k_ != FLOOR_KEY else None
             n = floor_mat() if k_ == FLOOR_KEY else (M.assigned(o) if o is not None else "")
-            m = M.get(n) if n else None
+            m = M.get(n, doc=doc) if n else None
             if m is not None:
                 fill_editor(n, m)
                 for i in range(lst.count()):
@@ -1781,7 +1818,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
     dlg._ybt_api = dict(tree=tree, lib=lst, name=ed_name, widgets=widgets, state=st, assign=do_assign, clear=do_clear,
                         save=do_save, preview=do_preview, fill=fill_editor, refresh=refresh_tree, msg=lbl_msg, prev=prev,
                         include=set_selected_included, pick=pick_ready, select=select_names, similar=similar_names,
-                        sim_check=ck_sim, paint=btn_paint, floor=floor_ready)
+                        sim_check=ck_sim, paint=btn_paint, floor=floor_ready, visual=open_visual)
     _theme.fix_combos(dlg)
     place_near_main()
     dlg.show()

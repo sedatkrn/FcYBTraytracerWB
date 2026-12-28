@@ -266,11 +266,20 @@ def user_lib_path():
     return os.path.join(d, "materials.json") if d else legacy_lib_path()
 
 
+_USER = {"key": None, "lib": {}}
+
+
 def load_user():
+    """Kullanıcı kütüphanesi (yeni sözlük). Dosya değişmediyse yeniden okunmaz."""
     try:
-        with open(user_lib_path(), "r", encoding="utf-8") as f:
-            raw = json.load(f)
-        return {k: normalize(v) for k, v in raw.items()}
+        p = user_lib_path()
+        fs = os.stat(p)
+        key = (p, fs.st_mtime_ns, fs.st_size)
+        if key != _USER["key"]:
+            with open(p, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            _USER["lib"], _USER["key"] = {k: normalize(v) for k, v in raw.items()}, key
+        return dict(_USER["lib"])
     except Exception:
         return {}
 
@@ -402,22 +411,23 @@ def normalize(d):
     return out
 
 
-def library():
-    """Hazır + kullanıcı malzemeleri (kullanıcınınki aynı adı ezer)."""
+def library(doc=None):
+    """Hazır + kullanıcı + belgeye gömülü malzemeler; aynı adda sonraki öncekini ezer. doc: belge (None = etkin belge).
+    Belgenin kendi tanımı önceliklidir: kütüphanedeki aynı adlı malzeme değişince eski dosyanın görüntüsü değişmez."""
     lib = dict(BUILTIN)
+    lib.update(load_user())
     try:
         from . import docstore
-        lib.update(docstore.doc_materials())       # belgeye gömülü tanımlar (kullanıcının kütüphanesinde olmayan adlar için)
+        lib.update(docstore.doc_materials(doc))
     except Exception:
         pass
-    lib.update(load_user())
     return lib
 
 
-def get(name, lib=None):
+def get(name, lib=None, doc=None):
     if not name:
         return None
-    lib = library() if lib is None else lib
+    lib = library(doc) if lib is None else lib
     m = lib.get(name)
     return normalize(m) if m is not None else None
 
