@@ -1023,8 +1023,32 @@ def _material_for(o, tgt):
     return M.get(name, doc=getattr(o, "Document", None)) if name else None
 
 
+def view_widget(view=None):
+    """3B görünümün çizim yüzeyi (fare / bırakma olaylarını alan bileşen). view None: etkin belgenin görünümü.
+
+    Doğrudan görünümden alınır. Tür araması (findChildren(QOpenGLWidget)) güvenilmez: başka bir eklenti bileşene daha önce
+    dokunduysa PySide onu düz QWidget olarak tanır, arama atlar ve ana penceredeki 100x30'luk yardımcı bileşeni döndürür."""
+    try:
+        try:
+            import PySide6.QtOpenGLWidgets                # noqa: F401  (yüklüyse bileşen OpenGL türüyle tanınır)
+        except Exception:
+            pass
+        import FreeCADGui as Gui
+        if view is None:
+            gd = Gui.ActiveDocument
+            view = gd.ActiveView
+            if not hasattr(view, "graphicsView"):
+                view = gd.mdiViewsOfType("Gui::View3DInventor")[0]
+        return view.graphicsView().viewport()
+    except Exception:
+        return None
+
+
 def _gl_widget():
     """Etkin 3B görünümün OpenGL bileşeni (GL kaynaklarını bırakırken bağlamı etkinleştirmek için)."""
+    w = view_widget()
+    if w is not None and hasattr(w, "makeCurrent"):
+        return w
     try:
         import FreeCADGui as Gui
         try:

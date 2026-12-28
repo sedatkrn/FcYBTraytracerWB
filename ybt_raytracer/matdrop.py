@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Malzeme resmini 3B görünümde bir gövdenin üzerine sürükleyip bırakarak atama (preset_ui kullanır).
 
-Olay süzgeci yalnız sürükleme SÜRERKEN 3B görünümlere takılır, bitince kaldırılır: FreeCAD'in kendi fare ve bırakma
+Olay süzgeci yalnız sürükleme SÜRERKEN görünümün bulunduğu PENCEREYE takılır (görünüm bileşenine değil: FreeCAD görünümün
+üstünde saydam panel katmanları tutabiliyor, bırakma onlara takılıyordu), bitince kaldırılır: FreeCAD'in kendi fare ve bırakma
 davranışına başka zaman dokunulmaz. İmlecin altındaki nesne render'ın gördüğü nesneye çevrilir (Body'nin içindeki işlem
 değil Body'nin kendisi, montajda Link'in kendisi), malzeme ona atanır."""
 from . import materials as M
@@ -90,11 +91,20 @@ def assign(doc, objs, name):
         pass
 
 
-def make_filter(QtCore, QtGui, doc, view, on_drop):
-    """3B görünümün sürükleme olaylarını karşılayan süzgeç."""
+def _tip(QtCore, QtGui, w):
+    """İmlecin yanındaki ad etiketi. QToolTip KULLANILMAZ: ayrı bir pencere olduğu için imlecin altına girince sürüklemeyi
+    üstüne alıyor, bırakma gövdeye hiç ulaşmıyordu. Bu etiket görünümün içinde ve fareye saydamdır."""
+    lb = QtGui.QLabel(w)
+    lb.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
+    lb.setStyleSheet("QLabel { background: #2b2b2d; color: #e6e6e6; border: 1px solid #5b7fa6; padding: 3px 7px; }")
+    return lb
+
+
+def make_filter(QtCore, QtGui, doc, view, w, on_drop):
+    """Pencereye gelen sürükleme olaylarından 3B görünümün (w) üzerinde olanları karşılayan süzgeç."""
     from . import viewmat
     tab = targets(doc)
-    st = {"hover": None, "name": None}
+    st = {"hover": None, "tip": None}
 
     def unhover():
         if st["hover"] is not None:
@@ -104,7 +114,20 @@ def make_filter(QtCore, QtGui, doc, view, on_drop):
             except Exception:
                 pass
 
-    def hover(w, pos, gpos, name):
+    def hide_tip():
+        lb, st["tip"] = st["tip"], None
+        if lb is not None:
+            try:
+                lb.hide()
+                lb.deleteLater()
+            except Exception:
+                pass
+
+    def finish():
+        hide_tip()
+        unhover()
+
+    def hover(w, pos, name):
         o = pick(view, doc, pos.x(), pos.y(), w.height(), w.devicePixelRatioF(), tab)
         nm = o.Name if o is not None else None
         if nm != st["hover"]:
@@ -112,45 +135,50 @@ def make_filter(QtCore, QtGui, doc, view, on_drop):
             st["hover"] = nm
             if nm is not None and viewmat.is_on() and nm in viewmat._st["items"]:      # bırakmadan önce canlı göster
                 viewmat.update_material([nm], M.get(name, doc=doc))
-        QtGui.QToolTip.showText(gpos + QtCore.QPoint(18, 22), o.Label if o is not None else T("Bir gövdenin üzerine bırakın"), w)
+        if st["tip"] is None:
+            st["tip"] = _tip(QtCore, QtGui, w)
+        lb = st["tip"]
+        lb.setText(o.Label if o is not None else T("Bir gövdenin üzerine bırakın"))
+        lb.adjustSize()
+        lb.move(max(0, min(pos.x() + 18, w.width() - lb.width())), max(0, pos.y() - lb.height() - 12))
+        lb.show()
         return o
 
     class Filter(QtCore.QObject):
-        def eventFilter(self, w, e):
+        def eventFilter(self, _win, e):
             t = e.type()
             if t not in (QtCore.QEvent.DragEnter, QtCore.QEvent.DragMove, QtCore.QEvent.DragLeave, QtCore.QEvent.Drop):
                 return False
             try:
                 if t == QtCore.QEvent.DragLeave:
-                    unhover()
-                    QtGui.QToolTip.hideText()
+                    finish()
                     return True
                 if not e.mimeData().hasFormat(MIME):
                     return False
                 name = bytes(e.mimeData().data(MIME)).decode("utf-8")
                 pos = e.position().toPoint() if hasattr(e, "position") else e.pos()
-                if t == QtCore.QEvent.DragEnter:
-                    e.setDropAction(QtCore.Qt.CopyAction)
-                    e.accept()
-                    return True
-                o = hover(w, pos, w.mapToGlobal(pos), name)
-                if t == QtCore.QEvent.DragMove:
-                    e.setDropAction(QtCore.Qt.CopyAction)
-                    e.accept()
-                    return True
-                QtGui.QToolTip.hideText()
-                unhover()
+                pos = w.mapFrom(w.window(), pos)
                 e.setDropAction(QtCore.Qt.CopyAction)
+                if t == QtCore.QEvent.DragEnter:
+                    e.accept()
+                    return True
+                if not w.rect().contains(pos):                  # ağaç, araç çubuğu ... : bırakılamaz
+                    finish()
+                    e.ignore()
+                    return True
+                o = hover(w, pos, name)
                 e.accept()
-                if o is not None:                               # atama sürükleme döngüsü bitince yapılır
-                    QtCore.QTimer.singleShot(0, lambda: on_drop(o, name))
+                if t == QtCore.QEvent.Drop:
+                    finish()
+                    if o is not None:                           # atama sürükleme döngüsü bitince yapılır
+                        QtCore.QTimer.singleShot(0, lambda: on_drop(o, name))
                 return True
             except Exception as ex:
                 import FreeCAD
                 FreeCAD.Console.PrintWarning("YBT malzeme bırakma: %s\n" % ex)
                 return True
     flt = Filter()
-    flt.finish = unhover
+    flt.finish = finish
     return flt
 
 
@@ -165,13 +193,14 @@ def drag(source, name, pixmap, on_drop):
         return
     vs = gd.mdiViewsOfType("Gui::View3DInventor")
     view = gd.ActiveView if any(v is gd.ActiveView or v == gd.ActiveView for v in vs) else (vs[0] if vs else None)
-    w = viewmat._gl_widget()
+    w = viewmat.view_widget(view)
     if view is None or w is None:
         return
-    flt = make_filter(QtCore, QtGui, doc, view, on_drop)
-    old = w.acceptDrops()
-    w.setAcceptDrops(True)
-    w.installEventFilter(flt)
+    win = w.window().windowHandle()
+    if win is None:
+        return
+    flt = make_filter(QtCore, QtGui, doc, view, w, on_drop)
+    win.installEventFilter(flt)
     try:
         dr = QtGui.QDrag(source)
         md = QtCore.QMimeData()
@@ -183,7 +212,6 @@ def drag(source, name, pixmap, on_drop):
     finally:
         flt.finish()
         try:
-            w.removeEventFilter(flt)
-            w.setAcceptDrops(old)
+            win.removeEventFilter(flt)
         except Exception:                                       # görünüm bu arada kapandı
             pass

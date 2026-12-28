@@ -14,6 +14,21 @@ from .i18n import T
 ICON = 96
 
 
+_PARAM = "User parameter:BaseApp/Preferences/Mod/FCYBTRayTracer"
+
+
+def _on_top(v=None):
+    """Liste her zaman üstte dursun mu (varsayılan açık); v verilirse kaydeder."""
+    try:
+        import FreeCAD
+        pr = FreeCAD.ParamGet(_PARAM)
+        if v is not None:
+            pr.SetBool("PresetListOnTop", bool(v))
+        return bool(pr.GetBool("PresetListOnTop", True))
+    except Exception:
+        return True
+
+
 def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=None):
     """Pencereyi kurar ve gösterir. on_load(ad) / on_assign(ad): tıklama / çift tıklama. floor(): sanal zeminin malzeme adı.
     doc: belge ya da belgeyi veren fonksiyon (etkin belgeyi izleyen pencere). Döner: pencere; `refresh_items()` kütüphane değişince listeyi yeniler."""
@@ -38,7 +53,8 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=No
         FreeCAD.Console.PrintMessage("YBT: %s -> %s\n" % (T(name) if name in M.BUILTIN else name, obj.Label))
 
     dlg = QtGui.QDialog(parent)
-    dlg.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinimizeButtonHint)
+    flags = QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinimizeButtonHint
+    dlg.setWindowFlags(flags | QtCore.Qt.WindowStaysOnTopHint if _on_top() else flags)
     dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
     dlg.setWindowTitle(T("Görselli malzeme listesi"))
     lay = QtGui.QVBoxLayout(dlg)
@@ -55,7 +71,18 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=No
     ed.setClearButtonEnabled(True)
     row.addWidget(cb, 1)
     row.addWidget(ed, 1)
+    ck_top = QtGui.QCheckBox(T("Her zaman üstte"))
+    ck_top.setChecked(_on_top())
+    row.addWidget(ck_top)
     lay.addLayout(row)
+
+    def set_top(on):
+        _on_top(on)
+        g = dlg.geometry()
+        dlg.setWindowFlags(flags | QtCore.Qt.WindowStaysOnTopHint if on else flags)      # bayrak değişince pencere gizlenir
+        dlg.setGeometry(g)
+        dlg.show()
+    ck_top.toggled.connect(set_top)
     lst = List()
     lst.setViewMode(QtGui.QListView.IconMode)
     lst.setMovement(QtGui.QListView.Static)
