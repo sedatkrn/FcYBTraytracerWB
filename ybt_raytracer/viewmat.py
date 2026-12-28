@@ -805,7 +805,8 @@ class _Item(object):
 def _local_bounds(shp):
     """Şeklin kendi (yerleşimsiz) koordinatlarında sınır kutusu: (merkez, yarı boyut)."""
     import FreeCAD
-    s = shp.copy()
+    from .freecad_scene import _view_of
+    s = _view_of(shp)                                     # kopyasız: yalnız sınır kutusu okunur
     s.Placement = FreeCAD.Placement()
     b = s.BoundBox
     return ((b.XMin + b.XMax) / 2.0, (b.YMin + b.YMax) / 2.0, (b.ZMin + b.ZMax) / 2.0), \
@@ -815,8 +816,8 @@ def _local_bounds(shp):
 def _disp_colors(o, tgt, shp):
     """Nesnenin ekran renkleri (yüz başına olanlar dahil, tekrarsız), vurgu algılamada karşılaştırmak için."""
     try:
-        from .freecad_scene import _display_colors
-        base, dc, _how = _display_colors(o, tgt, len(shp.Faces))
+        from .freecad_scene import _display_colors, _nfaces
+        base, dc, _how = _display_colors(o, tgt, _nfaces(shp))
         cols = [tuple(base)] + [tuple(c) for c in (dc or ())]
         out = []
         for c in cols:
@@ -833,7 +834,7 @@ def _targets(doc):
     Döner [(nesne, hedef, yerel merkez, yerel yarı boyut)] ve sahne köşegeni."""
     import FreeCAD
     from .freecad_scene import _gather
-    items = _gather(doc, lambda *_a: None)
+    items = _gather(doc, lambda *_a: None, light=True)
     out, seen = [], set()
     inst = {}
     for o, _tgt, shp, _sub in items:                        # nesnenin tüm kopyalarının dünya sınır kutuları (stokastik tablo)
@@ -1157,11 +1158,8 @@ def refresh(doc=None):
     if _st["doc"] != doc.Name or _st.get("cfg_doc") != doc.Name:
         _st["cfg_doc"] = doc.Name
         try:                                          # render ile aynı ayarlar: kullanıcı varsayılanları + belgede saklı ayarlar (HDRI vb.)
-            from . import docstore, userdefaults
-            if not getattr(FreeCAD, "_ybt_defaults_applied", False):
-                FreeCAD._ybt_defaults_applied = True
-                userdefaults.apply_saved()
-            docstore.load_settings(doc)
+            from . import commands
+            commands._load_panel_settings(doc)
         except Exception as ex:
             FreeCAD.Console.PrintWarning("YBT görünüm malzemesi: belge ayarları okunamadı (%s)\n" % ex)
     _st["doc"] = doc.Name

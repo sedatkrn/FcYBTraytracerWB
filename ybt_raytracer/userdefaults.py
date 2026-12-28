@@ -168,10 +168,17 @@ def clear_default():
     return d
 
 
-def apply_saved():
-    """Kayıtlı varsayılan varsa settings'e uygular. Oturumda bir kez (FreeCAD yeniden başlayınca)."""
+def default_values():
+    """Geçerli kayıtlı varsayılanın değerleri; yoksa {}."""
     d = load()
     c = d.get("current", -1)
-    if 0 <= c < len(d["hist"]):
-        return apply(d["hist"][c]["values"])
-    return 0
+    try:
+        return dict(d["hist"][c]["values"]) if 0 <= c < len(d["hist"]) else {}
+    except Exception:
+        return {}
+
+
+def apply_saved():
+    """Kayıtlı varsayılan varsa settings'e uygular. Oturumda bir kez (FreeCAD yeniden başlayınca)."""
+    v = default_values()
+    return apply(v) if v else 0

@@ -5,6 +5,7 @@
   Meta["YBTSettings"]   panel ayarları (userdefaults.snapshot, makineye özgü anahtarlar hariç)
   Meta["YBTMaterials"]  belgedeki nesnelere atanmış malzemelerin tanımları (kütüphanedeki aynı addan önceliklidir)
 """
+import copy
 import json
 from . import settings as S
 from . import materials as M
@@ -91,12 +92,31 @@ def watch_saves():
         FreeCAD.addDocumentObserver(_OBS[0])
 
 
+def put_setting(doc, key, value):
+    """Tek ayarı belgede saklı ayarlara yazar (panel açılmadan değişen ayar, ör. sanal zeminin malzemesi)."""
+    m = _meta(doc) if doc is not None else None
+    if m is None:
+        return False
+    try:
+        d = json.loads(m.get(K_SET) or "{}")
+        d[key] = value
+        return _put(doc, K_SET, json.dumps(d, ensure_ascii=False, sort_keys=True))
+    except Exception:
+        return False
+
+
 def load_settings(doc):
-    """Belgede saklı ayarları settings modülüne uygular; uygulandıysa True."""
+    """Belgenin ayarlarını settings modülüne uygular; belgede saklı ayar varsa True.
+
+    Her belge kendi ayarlarıyla açılır: önce fabrika değerleri, üstüne kullanıcının kayıtlı varsayılanları, üstüne belgede
+    saklı olanlar. Eskiden saklı ayarı olmayan (yeni) belgeye önceki belgenin zemini, gökyüzü, GI'ı ve pozlaması geçiyordu.
+    Makineye / oturuma özgü ayarlara (_SKIP) dokunulmaz."""
+    for vals in (_ud.FACTORY, _ud.default_values()):
+        _ud.apply({k: copy.deepcopy(v) for k, v in vals.items() if k not in _SKIP})
     m = _meta(doc) if doc is not None else None
     raw = (m or {}).get(K_SET)
     if not raw:
-        _ud.apply({"LIGHT_MODE": "objects"})                     # ayarı olmayan (yeni) belge: önceki belgenin eski modu geçmesin
+        S.LIGHT_MODE = "objects"                                 # yeni belge hep ışık nesneleriyle (varsayılan kayıtta eski mod olsa da)
         return False
     try:
         vals = {k: v for k, v in json.loads(raw).items() if k not in _SKIP}

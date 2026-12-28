@@ -311,7 +311,24 @@ def _nostatus(msg, force=False, frac=None):
     pass
 
 
-def _live_shape(root, subname, tgt):
+def _nfaces(shp):
+    """Yüz sayısı (`len(shp.Faces)` her yüz için nesne üretir: 800 yüzde ~17 ms; sayım ~0,03 ms)."""
+    try:
+        return int(shp.countElement("Face"))
+    except Exception:
+        return len(shp.Faces)
+
+
+def _view_of(shp):
+    """Geometriyi KOPYALAMADAN, yerleşimi ayrı değiştirilebilen şekil (yalnız ölçmek için; üçgenlemeyin: asıl şekille ortaktır)."""
+    import FreeCAD
+    try:
+        return shp.transformed(FreeCAD.Matrix())
+    except Exception:
+        return shp.copy()
+
+
+def _live_shape(root, subname, tgt, light=False):
     """Kapsayıcı içindeki bir çocuğun dünya şekli; yerleşimi CANLI okunur.
 
     `Part.getShape(root, subname=...)` çözülmüş alt nesneyi ÖNBELLEKTEN döndürüyor: Assembly
@@ -332,9 +349,9 @@ def _live_shape(root, subname, tgt):
         if M is None:
             return None
         base = Part.getShape(tgt, needSubElement=False, transform=False)
-        if base.isNull() or not base.Faces:
+        if base.isNull() or not _nfaces(base):
             return None
-        shp = base.copy()
+        shp = _view_of(base) if light else base.copy()
         shp.Placement = FreeCAD.Placement(M)
         return shp
     except Exception:
@@ -350,11 +367,12 @@ def _rot_matrix(shp):
         return np.eye(3)
 
 
-def _gather(doc, log, status=_nostatus, with_root=False):
+def _gather(doc, log, status=_nostatus, with_root=False, light=False):
     """
     Görünür, yüzeyli tüm nesneleri dünya koordinatında toplar (Link, Assembly, App::Part, Body dahil).
     Döner: [(nesne, hedef_nesne, shape, subname)] -- with_root=True ise beşinci öğe yolun KÖKÜ
     (yerleşim sondası: aynı yolu sonraki karelerde şekil üretmeden yeniden okuyabilmek için).
+    light=True: şekiller kopyalanmaz (sınır kutusu / yerleşim okumaya yeter, üçgenlemek için kullanmayın).
     """
     import Part
     items, seen, keys = [], set(), set()
@@ -364,7 +382,7 @@ def _gather(doc, log, status=_nostatus, with_root=False):
         """Aynı nesne aynı yerde ikinci kez (örn. iki farklı grup yolu) gelirse atla."""
         try:
             b = shp.BoundBox
-            k = (tgt.Name, len(shp.Faces), round(b.XMin, 2), round(b.XMax, 2), round(b.YMin, 2),
+            k = (tgt.Name, 1 if _is_mesh(tgt) else _nfaces(shp), round(b.XMin, 2), round(b.XMax, 2), round(b.YMin, 2),
                  round(b.YMax, 2), round(b.ZMin, 2), round(b.ZMax, 2))
         except Exception:
             return False
@@ -435,15 +453,15 @@ def _gather(doc, log, status=_nostatus, with_root=False):
                     return                                # boş mesh
             elif known is not None and obj is tgt and hasattr(obj, "Shape") and hasattr(obj, "getGlobalPlacement"):
                 shp = obj.Shape
-                if shp.isNull() or not shp.Faces:
+                if shp.isNull() or not _nfaces(shp):
                     return
-                shp = shp.copy()
+                shp = _view_of(shp) if light else shp.copy()
                 shp.Placement = obj.getGlobalPlacement()
             else:
-                shp = _live_shape(root, subname, tgt)
+                shp = _live_shape(root, subname, tgt, light)
                 if shp is None:                           # canlı yol tutmadı: eski (önbellekli) yol
                     shp = Part.getShape(root, subname=subname, needSubElement=False, transform=True)
-            if shp.isNull() or not shp.Faces:
+            if shp.isNull() or not (_is_mesh(tgt) or _nfaces(shp)):
                 return
             if not _sane_bbox(shp):
                 log("! %s / %s: sınır kutusu geçersiz/devasa, atlandı" % (root.Name, subname))

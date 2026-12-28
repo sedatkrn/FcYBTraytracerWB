@@ -290,6 +290,7 @@ def _plane_hit(o, d, c, n):
 class RigGizmo(object):
     def __init__(self, obj):
         self.obj = obj
+        self.key = (obj.Document.Name, obj.Name)           # silinirken nesne sarmalayıcısı değişebilir: adla da eşlenir
         self.kind = kind_of(obj)
         self.mode = None
         self.size = 1.0
@@ -1189,6 +1190,7 @@ class Manager(object):
         self.gz = None
         self.ov = None
         Gui.Selection.addObserver(self)
+        FreeCAD.addDocumentObserver(self)
         self._later()
 
     def _overlay(self):
@@ -1253,6 +1255,7 @@ class Manager(object):
         if self.ov is not None:
             try:
                 self.ov.bind(None)
+                self.ov.panel.sync(None, None)             # sayı kutuları da gizlensin (sonraki zamanlayıcıyı bekleme)
             except RuntimeError:
                 self.ov = None
 
@@ -1260,6 +1263,17 @@ class Manager(object):
         """✕: gizmoyu ve düğmeleri kapatır (düğme tıklaması Coin olayı dışında, sökmek güvenli)."""
         if self.gz is not None and self.gz._pl0 is None:
             self._drop()
+
+    # .......................................... belge gözlemcisi: ışığı / kamerası silinen gizmo sahnede kalmasın
+    def slotDeletedObject(self, obj):
+        if self.gz is not None and (self.gz.obj is obj or self.gz.key == (obj.Document.Name, obj.Name)):
+            self.gz._pl0 = None
+            self._drop()
+
+    def slotDeletedDocument(self, doc):
+        if self.gz is not None and self.gz.key[0] == doc.Name:
+            self.gz = None                                 # görünümü de kapanıyor: düğümlerine dokunma
+            self._close_overlay()
 
     def addSelection(self, *_a):
         self._later()
@@ -1275,6 +1289,10 @@ class Manager(object):
 
     def close(self):
         Gui.Selection.removeObserver(self)
+        try:
+            FreeCAD.removeDocumentObserver(self)
+        except Exception:
+            pass
         if self.gz is not None and self.gz._pl0 is None:
             self.gz.remove()
         self.gz = None

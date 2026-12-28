@@ -123,27 +123,24 @@ def _godot_exe():
 
 
 def _load_panel_settings(doc):
-    """Panel kapalıyken (FreeCAD yeni açıldığında, panel hiç açılmadan) ayarlar settings modülüne yüklenmemiş olur
-    (ortam/HDRI, ışıklar, zemin ... fabrika değerinde kalır). Panelin açılışta yaptığı gibi kayıtlı varsayılanları (oturumda bir
-    kez) ve belgede saklı ayarları uygular. Panel açıksa kullanıcının o anki ayarlarına dokunulmaz."""
+    """settings modülünü bu belgenin ayarlarıyla doldurur: panel bu belge için açıksa paneldeki değerler, değilse kayıtlı
+    varsayılanlar + belgede saklı ayarlar (FreeCAD yeni açıldığında panel hiç açılmadan da doğru ayarlar kullanılsın)."""
     import FreeCAD
-    dlg = getattr(FreeCAD, "_raytrace_dlg", None)
-    try:
-        if dlg is not None and dlg.isVisible():
-            return
-    except Exception:
-        pass
+    api = getattr(_panel(), "_raytrace_api", None)
+    if api and api.get("apply_all") and api.get("doc") and api["doc"]() == getattr(doc, "Name", None):
+        api["apply_all"]()
+        return
     from . import docstore, userdefaults
     if not getattr(FreeCAD, "_ybt_defaults_applied", False):
         FreeCAD._ybt_defaults_applied = True
         try:
-            userdefaults.apply_saved()
+            userdefaults.apply_saved()                       # makineye özgü ayarlar (çekirdek sayısı ...) için oturumda bir kez
         except Exception as ex:
-            FreeCAD.Console.PrintWarning("YBT Godot: defaults: %s\n" % ex)
+            FreeCAD.Console.PrintWarning("YBT: defaults: %s\n" % ex)
     try:
         docstore.load_settings(doc)
     except Exception as ex:
-        FreeCAD.Console.PrintWarning("YBT Godot: doc settings: %s\n" % ex)
+        FreeCAD.Console.PrintWarning("YBT: doc settings: %s\n" % ex)
 
 
 def godot_render():

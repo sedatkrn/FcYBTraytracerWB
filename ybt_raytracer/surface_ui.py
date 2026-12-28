@@ -1401,6 +1401,9 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
     def set_floor_mat(name):
         """Sanal zeminin malzemesi (render ayarı; belgeyle saklanır). Ana penceredeki 'Yüzey' etiketi de güncellenir."""
         S.FLOOR_MATERIAL = name or ""
+        if doc is FreeCAD.ActiveDocument:
+            from . import docstore
+            docstore.put_setting(doc, "FLOOR_MATERIAL", S.FLOOR_MATERIAL)
         embed()
         md = getattr(FreeCAD, "_raytrace_dlg", None)
         try:

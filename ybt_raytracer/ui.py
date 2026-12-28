@@ -22,6 +22,55 @@ from . import __version__ as _VER
 _QUALITY = [("Low", 0.012), ("Hızlı", 0.004), ("Normal", 0.0015), ("İnce", 0.0008)]   # Low: çok büyük montajlar için
 
 
+class _PanelWatch(object):
+    """Panel açıkken belgeleri izler: model değişince sahne sonraki render'da yeniden okunur, başka belgeye geçilince
+    panel o belgenin ayarlarına döner."""
+
+    _SKIP = {"Label", "Label2", "ExpressionEngine"}
+
+    def __init__(self, on_model, on_activate):
+        self.on_model, self.on_activate = on_model, on_activate
+
+    def slotChangedObject(self, obj, prop):
+        if prop in self._SKIP:
+            return
+        try:
+            from . import cameraobj, lightobj
+            if lightobj._is_light(obj) or cameraobj.is_camera(obj):
+                return                                          # her render'da yeniden okunuyor, geometriye girmiyor
+        except Exception:
+            pass
+        self.on_model()
+
+    def slotCreatedObject(self, _obj):
+        self.on_model()
+
+    def slotDeletedObject(self, _obj):
+        self.on_model()
+
+    def slotUndoDocument(self, _doc):
+        self.on_model()
+
+    def slotRedoDocument(self, _doc):
+        self.on_model()
+
+    def slotActivateDocument(self, _doc):
+        self.on_activate()
+
+
+class _ColorWatch(object):
+    """Görünüm özellikleri (renk, saydamlık, görünürlük) App gözlemcisine gelmez; Gui gözlemcisi."""
+
+    _PROPS = {"ShapeAppearance", "ShapeColor", "DiffuseColor", "Transparency", "Visibility", "OverrideMaterial", "ShapeMaterial"}
+
+    def __init__(self, on_model):
+        self.on_model = on_model
+
+    def slotChangedObject(self, _vobj, prop):
+        if prop in self._PROPS:
+            self.on_model()
+
+
 def main(lang=None):
     """Ayar paneli olan, kapanmayan (modeless) bir pencere açar. Render, 'Render' düğmesine basınca başlar."""
     import FreeCAD
@@ -37,6 +86,7 @@ def main(lang=None):
     if doc is None or Gui.ActiveDocument is None:
         FreeCAD.Console.PrintError(T("RayTrace: açık belge yok.\n"))
         return
+    panel_doc = doc.Name                                    # panel bu belgenin ayarlarını gösterir
     old = getattr(FreeCAD, "_raytrace_dlg", None)          # önceki pencere açıksa kapat
     if old is not None:
         try:
@@ -1843,7 +1893,7 @@ def main(lang=None):
     sync_enabled()
 
     state = {"scene": None, "key": None, "busy": False, "cancel": False, "last": 0.0,
-             "out": None, "path": None, "pick": None, "pick_last": None, "last_hist": None, "hist_view": False, "meta": None}
+             "out": None, "path": None, "pick": None, "pick_last": None, "last_hist": None, "hist_view": False, "meta": None, "dirty": False}
 
     def alive():
         return dlg.isVisible() and not state["cancel"]
@@ -2066,6 +2116,8 @@ def main(lang=None):
             if S.CULL_OFFSCREEN:                          # kadraj dışı atma kameraya bağlıdır: kamera değişince sahne yenilenir
                 key += (tuple(np.round(cam["pos"], 3)), tuple(np.round(cam["fwd"], 4)), tuple(np.round(cam["up"], 4)),
                         bool(cam["persp"]), round(float(cam["size"]), 5), round(float(aspect), 4))
+            if state["dirty"]:                            # model değişti (taşınan / silinen / boyanan nesne): sahne bayat
+                state["dirty"], state["scene"] = False, None
             if state["scene"] is None or state["key"] != key:
                 state["scene"], nobj = collect_scene(d, status, camera=cam, aspect=aspect)
                 state["key"] = key
@@ -2257,12 +2309,57 @@ def main(lang=None):
     lbl.setToolTip(T("Render aldıktan sonra bir parçaya tıklayın: Malzemeler penceresinde seçilir (Ctrl: seçime ekle). Shift+tıklama: kameranın odak noktasını oraya ayarlar (alan derinliği)"))
 
     def _save_to_doc(*_a):
+        """Paneldeki değerleri panelin KENDİ belgesine yazar (o an başka belge etkin olabilir)."""
         try:
-            apply_all()
-            _ds.save(FreeCAD.ActiveDocument)
+            d_ = FreeCAD.listDocuments().get(panel_doc)
+            if d_ is not None:
+                apply_all()
+                _ds.save(d_)
         except Exception:
             pass
     dlg.finished.connect(_save_to_doc)                          # pencere kapanırken de belgeye yaz
+
+    def model_changed():
+        state["dirty"] = True
+
+    def follow_doc():
+        """Etkin belge değiştiyse paneli o belgenin ayarlarıyla yeniden kurar (konum ve sekme korunur)."""
+        try:
+            d_ = FreeCAD.ActiveDocument
+            if d_ is None or Gui.ActiveDocument is None or not dlg.isVisible() or d_.Name == panel_doc:
+                return
+        except RuntimeError:                                    # pencere silinmiş
+            return
+        if state["busy"]:
+            follow_t.start(500)
+            return
+        geo, tab, mini = dlg.saveGeometry(), tabs_l.currentIndex(), dlg.isMinimized()
+        dlg.close()                                             # eski belgenin ayarları kendi belgesine yazılır
+        main(i18n.LANG)
+        nd = getattr(FreeCAD, "_raytrace_dlg", None)
+        try:
+            nd.restoreGeometry(geo)
+            nd._raytrace_api["tabs"].setCurrentIndex(tab)
+            if mini:
+                nd.showMinimized()
+        except Exception:
+            pass
+    follow_t = QtCore.QTimer(dlg)
+    follow_t.setSingleShot(True)
+    follow_t.timeout.connect(follow_doc)
+    watch = _PanelWatch(model_changed, lambda: follow_t.start(300))
+    gwatch = _ColorWatch(model_changed)
+    FreeCAD.addDocumentObserver(watch)
+    Gui.addDocumentObserver(gwatch)
+
+    def unwatch(*_a):
+        follow_t.stop()
+        for rm, w_ in ((FreeCAD.removeDocumentObserver, watch), (Gui.removeDocumentObserver, gwatch)):
+            try:
+                rm(w_)
+            except Exception:
+                pass
+    dlg.finished.connect(unwatch)
     FreeCAD._raytrace_dlg = dlg
     dlg._raytrace_handlers = (do_render, do_stop, do_save, do_refresh, status, tick, show)  # referansları canlı tut
     _theme.fix_combos(dlg)
@@ -2275,5 +2372,5 @@ def main(lang=None):
     dlg._raytrace_api = dict(render=do_render, refresh_post=refresh_post, widgets=dict(width=sp_w, quality=cb_q, ao=ck_ao, soft=ck_soft, soft_radius=sp_softr, soft_scale=sp_softk, tonemap=cb_tm, exposure=sp_exp, fresnel=ck_fr, ao_strength=sp_aos, ao_radius=sp_aor, ao_samples=sp_aon, shadows=ck_sh, glass=ck_gl, smooth=ck_sm, cull=ck_cull, reflections=ck_rf,
                                                             refraction=ck_rr, bounces=sp_bn, autosave=ck_sv, aa=cb_aa, threads=cb_th, floor=ck_fl, floor_color=cb_fl, floor_opacity=sp_fo, floor_reflect=sp_fr, floor_offset=sp_fz, floor_texture=cb_ft, floor_tex_scale=sp_fs, lights=lrows, ambient=sp_amb, fclights=ck_fc, hdri_list=cb_hd, floor_tex=cb_ft),
                              status=lbl_st, bar=bar, pct=pct, state=state,
-                             open_mats=open_mats, open_options=open_options, refresh_light_mode=refresh_light_mode, apply_all=apply_all,
+                             open_mats=open_mats, open_options=open_options, doc=lambda: panel_doc, tabs=tabs_l, refresh_light_mode=refresh_light_mode, apply_all=apply_all,
                              reset_scene=lambda: state.__setitem__("scene", None))       # eklenti komutları (commands.py) bunlarla açar

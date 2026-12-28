@@ -195,13 +195,8 @@ class _EscFilter(object):
 
 def _apply_settings(doc):
     """Render ayarlarını S'ye al: panel açıksa panelden, değilse belgede saklı ayarlardan."""
-    from . import commands, docstore, lightobj
-    dlg = commands._panel()
-    api = getattr(dlg, "_raytrace_api", None) if dlg is not None else None
-    if api and api.get("apply_all"):
-        api["apply_all"]()
-    else:
-        docstore.load_settings(doc)
+    from . import commands, lightobj
+    commands._load_panel_settings(doc)
     if str(S.LIGHT_MODE) != "legacy":
         lightobj.apply_to_settings(doc)
     else:
