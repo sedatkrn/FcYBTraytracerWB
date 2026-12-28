@@ -16,6 +16,19 @@ K_MAT = "YBTMaterials"
 _SKIP = {"THREADS", "PARALLEL", "OUT_NAME", "DEBUG", "OUT_TO", "VIEW_LIGHTS", "ACCEL"}     # makineye / oturuma özgü
 
 
+_OWN = [None]              # settings modülü şu an HANGİ belgenin ayarlarını taşıyor (belge adı; None = belirsiz)
+
+
+def owner():
+    return _OWN[0]
+
+
+def own(doc):
+    """settings modülü bu belgenin ayarlarını taşımıyorsa yükler (başka belgenin değerleri bu belgeye yazılmasın)."""
+    if doc is not None and _OWN[0] != doc.Name:
+        load_settings(doc)
+
+
 def _meta(doc):
     try:
         return dict(doc.Meta)
@@ -81,6 +94,10 @@ class _SaveObs(object):
     def slotStartSaveDocument(self, doc, _name):
         save_materials(doc)
 
+    def slotDeletedDocument(self, doc):
+        if getattr(doc, "Name", None) == _OWN[0]:
+            _OWN[0] = None                                   # aynı ad ("Unnamed") yeni belgeye verilebilir
+
 
 _OBS = []
 
@@ -90,6 +107,16 @@ def watch_saves():
         import FreeCAD
         _OBS.append(_SaveObs())
         FreeCAD.addDocumentObserver(_OBS[0])
+
+
+def get_setting(doc, key, default=None):
+    """Tek ayarın bu belgedeki değeri: ayarlar bu belgeye aitse güncel değer, değilse belgede saklı olan."""
+    if doc is not None and _OWN[0] == doc.Name:
+        return getattr(S, key, default)
+    try:
+        return json.loads((_meta(doc) or {}).get(K_SET) or "{}").get(key, default)
+    except Exception:
+        return default
 
 
 def put_setting(doc, key, value):
@@ -111,6 +138,7 @@ def load_settings(doc):
     Her belge kendi ayarlarıyla açılır: önce fabrika değerleri, üstüne kullanıcının kayıtlı varsayılanları, üstüne belgede
     saklı olanlar. Eskiden saklı ayarı olmayan (yeni) belgeye önceki belgenin zemini, gökyüzü, GI'ı ve pozlaması geçiyordu.
     Makineye / oturuma özgü ayarlara (_SKIP) dokunulmaz."""
+    _OWN[0] = doc.Name if doc is not None else None
     for vals in (_ud.FACTORY, _ud.default_values()):
         _ud.apply({k: copy.deepcopy(v) for k, v in vals.items() if k not in _SKIP})
     m = _meta(doc) if doc is not None else None

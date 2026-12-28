@@ -28,8 +28,8 @@ class _PanelWatch(object):
 
     _SKIP = {"Label", "Label2", "ExpressionEngine"}
 
-    def __init__(self, on_model, on_activate):
-        self.on_model, self.on_activate = on_model, on_activate
+    def __init__(self, on_model, on_activate, on_delete):
+        self.on_model, self.on_activate, self.on_delete = on_model, on_activate, on_delete
 
     def slotChangedObject(self, obj, prop):
         if prop in self._SKIP:
@@ -56,6 +56,9 @@ class _PanelWatch(object):
 
     def slotActivateDocument(self, _doc):
         self.on_activate()
+
+    def slotDeletedDocument(self, doc):
+        self.on_delete(getattr(doc, "Name", None))
 
 
 class _ColorWatch(object):
@@ -1979,6 +1982,7 @@ def main(lang=None):
     cb_lfs.currentIndexChanged.connect(refresh_post)
 
     def apply_basic():
+        _ds.own(FreeCAD.listDocuments().get(panel_doc) if not state.get("gone") else None)   # panelde alanı olmayan ayarlar da bu belgeninki olsun
         g["WIDTH"] = sp_w.value()
         g["TESS_FACTOR"] = _QUALITY[cb_q.currentIndex()][1]
         g["SHADOWS"] = ck_sh.isChecked()
@@ -2067,6 +2071,9 @@ def main(lang=None):
 
     def do_render(*_a):
         if state["busy"]:
+            return
+        if FreeCAD.ActiveDocument is not None and (FreeCAD.ActiveDocument.Name != panel_doc or state.get("gone")):
+            follow_t.start(0)                                   # belge az önce değişti: panel önce o belgeye dönsün
             return
         state["cancel"] = False
         busy(True)
@@ -2312,7 +2319,7 @@ def main(lang=None):
         """Paneldeki değerleri panelin KENDİ belgesine yazar (o an başka belge etkin olabilir)."""
         try:
             d_ = FreeCAD.listDocuments().get(panel_doc)
-            if d_ is not None:
+            if d_ is not None and not state.get("gone"):
                 apply_all()
                 _ds.save(d_)
         except Exception:
@@ -2326,7 +2333,7 @@ def main(lang=None):
         """Etkin belge değiştiyse paneli o belgenin ayarlarıyla yeniden kurar (konum ve sekme korunur)."""
         try:
             d_ = FreeCAD.ActiveDocument
-            if d_ is None or Gui.ActiveDocument is None or not dlg.isVisible() or d_.Name == panel_doc:
+            if d_ is None or Gui.ActiveDocument is None or not dlg.isVisible() or (d_.Name == panel_doc and not state.get("gone")):
                 return
         except RuntimeError:                                    # pencere silinmiş
             return
@@ -2347,7 +2354,12 @@ def main(lang=None):
     follow_t = QtCore.QTimer(dlg)
     follow_t.setSingleShot(True)
     follow_t.timeout.connect(follow_doc)
-    watch = _PanelWatch(model_changed, lambda: follow_t.start(300))
+
+    def doc_deleted(name):
+        if name == panel_doc:                                   # aynı ad ("Unnamed") yeni belgeye verilebilir: ona eski ayarlar yazılmasın
+            state["gone"] = True
+            follow_t.start(300)
+    watch = _PanelWatch(model_changed, lambda: follow_t.start(300), doc_deleted)
     gwatch = _ColorWatch(model_changed)
     FreeCAD.addDocumentObserver(watch)
     Gui.addDocumentObserver(gwatch)

@@ -203,8 +203,9 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             pass
         try:
             from . import docstore
-            docstore.save_materials(doc)                        # kullanılan malzeme tanımları belgeyle birlikte saklanır
-            docstore.save(FreeCAD.ActiveDocument)
+            # Yalnız malzemeler: panel ayarlarını panel kendi belgesine yazar. Burada "etkin belgeye" yazılınca belge
+            # değiştirirken önceki belgenin ortamı / kalitesi yeni belgenin ayarlarının üstüne geçiyordu.
+            docstore.save_materials(doc)
         except Exception:
             pass
     dlg.finished.connect(_save_doc)
@@ -1396,14 +1397,15 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         return any(it.data(0, QtCore.Qt.UserRole) == FLOOR_KEY for it in tree.selectedItems())
 
     def floor_mat():
-        return str(getattr(S, "FLOOR_MATERIAL", "") or "")
+        from . import docstore
+        return str(docstore.get_setting(doc, "FLOOR_MATERIAL", "") or "")
 
     def set_floor_mat(name):
         """Sanal zeminin malzemesi (render ayarı; belgeyle saklanır). Ana penceredeki 'Yüzey' etiketi de güncellenir."""
-        S.FLOOR_MATERIAL = name or ""
-        if doc is FreeCAD.ActiveDocument:
-            from . import docstore
-            docstore.put_setting(doc, "FLOOR_MATERIAL", S.FLOOR_MATERIAL)
+        from . import docstore
+        if docstore.owner() == doc.Name:
+            S.FLOOR_MATERIAL = name or ""
+        docstore.put_setting(doc, "FLOOR_MATERIAL", name or "")
         embed()
         md = getattr(FreeCAD, "_raytrace_dlg", None)
         try:
@@ -1416,7 +1418,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         """Kullanılan malzemelerin tanımları belgeye hemen yazılsın (dosya kaydedilince içinde olsun)."""
         try:
             from . import docstore
-            docstore.save_materials(doc, floor_mat() if doc is FreeCAD.ActiveDocument else None)
+            docstore.save_materials(doc, floor_mat())
         except Exception:
             pass
 

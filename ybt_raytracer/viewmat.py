@@ -91,7 +91,9 @@ def set_fx_scale(v):
 MAX_TEX = 1024                 # görünüme yüklenen doku en çok bu kenar boyunda (mip düzeyinden seçilir)
 
 _st = {"on": False, "items": {}, "plain": [], "cbs": [], "iv": None, "tex": {}, "override": {}, "obs": None,
-       "timer": None, "diag": 1000.0, "doc": None, "env": None}
+       "timer": None, "diag": 1000.0, "doc": None, "env": None, "docs": set(), "paused": False}
+# "docs": önizlemenin AÇIK olduğu belgeler; "on": şu an ETKİN belgede çiziliyor mu. Başka belgeye geçilince önizleme o belgede
+# açıksa onun ayarlarıyla baştan kurulur, değilse askıya alınır.
 
 
 _PLAIN_VS = "void main(){ gl_FrontColor = gl_Color; gl_BackColor = gl_Color; gl_Position = ftransform(); }"
@@ -1149,13 +1151,15 @@ def refresh(doc=None):
     doc = doc or FreeCAD.ActiveDocument
     if doc is None:
         return
+    if doc.Name not in _st["docs"] or (_st["doc"] is not None and _st["doc"] != doc.Name):
+        _schedule_follow()                            # belge değişmiş: önizleme önce o belgeye göre kurulsun / kapansın
+        return
     try:
         gdoc = Gui.getDocument(doc.Name)
     except Exception:
         return
-    if _st["doc"] is not None and _st["doc"] != doc.Name:
-        _clear_nodes()
-    if _st["doc"] != doc.Name or _st.get("cfg_doc") != doc.Name:
+    from . import docstore
+    if _st.get("cfg_doc") != doc.Name or docstore.owner() != doc.Name:
         _st["cfg_doc"] = doc.Name
         try:                                          # render ile aynı ayarlar: kullanıcı varsayılanları + belgede saklı ayarlar (HDRI vb.)
             from . import commands
@@ -1342,12 +1346,15 @@ class _Obs(object):
         _schedule()
 
     def slotActivateDocument(self, doc):
-        _schedule()
+        _schedule_follow()
 
     def slotDeletedDocument(self, doc):
-        if getattr(doc, "Name", None) == _st["doc"]:
+        name = getattr(doc, "Name", None)
+        _st["docs"].discard(name)                         # aynı ad yeni belgeye verilebilir: açık sayılmasın
+        if name == _st["doc"]:
             _clear_nodes()                                # düğümler ref'li: kaldırma, belge silinirken de güvenli
             _st["doc"] = None
+        _schedule_follow()
 
 
 _LIGHT_STRUCT = ("Visibility", "Label", "LightKind", "Kind", "Group")
@@ -1375,7 +1382,37 @@ def _schedule(ms=250):
     t.start(ms)
 
 
-def _draw_style(on):
+def _schedule_follow(ms=30):
+    from PySide import QtCore
+    t = _st.get("ftimer")
+    if t is None:
+        t = QtCore.QTimer()
+        t.setSingleShot(True)
+        t.timeout.connect(lambda: _follow())
+        _st["ftimer"] = t
+    t.start(ms)
+
+
+def _follow():
+    """Etkin belge değişti: önizleme o belgede açıksa onun ayarlarıyla kurulur, değilse çizim durur (düğme de eşitlenir)."""
+    import FreeCAD
+    doc = FreeCAD.ActiveDocument
+    name = doc.Name if doc is not None else None
+    want = name in _st["docs"] and not _st["paused"]
+    if _st["on"] and (not want or _st["doc"] != name):
+        _suspend()                                        # önceki belgenin ortamı, sondası ve gölgesi yenisine taşınmasın
+    if want and not _st["on"]:
+        _resume()
+    if not _st["docs"]:
+        _unwatch()
+    try:
+        from . import commands
+        commands.sync_view_materials_action(_st["on"])
+    except Exception:
+        pass
+
+
+def _draw_style(on, name=None):
     """Önizleme açıkken 3B görünüm "Shaded" çizilir: nesnelerin siyah kenar çizgileri malzemeyi bozmaz.
 
     FreeCAD'de o anki çizim kipini OKUYAN bir API yok (`setOverrideMode` var, getter yok); bu yüzden kapatınca
@@ -1383,39 +1420,81 @@ def _draw_style(on):
     """
     try:
         import FreeCADGui as Gui
-        v = Gui.ActiveDocument.ActiveView
-        v.getViewer().setOverrideMode("Shaded" if on else "As Is")
+        gd = Gui.getDocument(name) if name else Gui.ActiveDocument
+        for v in gd.mdiViewsOfType("Gui::View3DInventor"):
+            v.getViewer().setOverrideMode("Shaded" if on else "As Is")
     except Exception:
         pass
 
 
 def start():
+    """Önizlemeyi ETKİN belgede açar (öteki belgelerin durumu değişmez)."""
     import FreeCAD
-    if _st["on"]:
+    doc = FreeCAD.ActiveDocument
+    if doc is None:
+        return
+    _st["paused"] = False
+    if _st["on"] and _st["doc"] == doc.Name:
         refresh()
         return
-    _st["on"] = True
-    _draw_style(True)
-    _views_timer(True)
+    _st["docs"].add(doc.Name)
+    _draw_style(True, doc.Name)
     if _st["obs"] is None:
         _st["obs"] = _Obs()
         FreeCAD.addDocumentObserver(_st["obs"])
-    refresh()
+    _follow()
 
 
 def stop():
+    """Önizlemeyi ETKİN belgede kapatır."""
     import FreeCAD
-    was_on = _st["on"]
-    _st["on"] = False
-    if was_on:
-        _draw_style(False)
-    _views_timer(False)
+    doc = FreeCAD.ActiveDocument
+    name = doc.Name if doc is not None else _st["doc"]
+    if name in _st["docs"]:
+        _st["docs"].discard(name)
+        _draw_style(False, name)
+    _follow()
+
+
+def pause():
+    """Tezgâhtan çıkılınca: çizim durur, hangi belgelerde açık olduğu unutulmaz (bkz. unpause)."""
+    if _st["paused"] or not _st["docs"]:
+        return
+    _st["paused"] = True
+    for n in _st["docs"]:
+        _draw_style(False, n)
+    _follow()
+
+
+def unpause():
+    if not _st["paused"]:
+        return
+    _st["paused"] = False
+    for n in _st["docs"]:
+        _draw_style(True, n)
+    _follow()
+
+
+def _unwatch():
+    import FreeCAD
     if _st["obs"] is not None:
         try:
             FreeCAD.removeDocumentObserver(_st["obs"])
         except Exception:
             pass
         _st["obs"] = None
+
+
+def _resume():
+    _st["on"] = True
+    _views_timer(True)
+    refresh()
+
+
+def _suspend():
+    """Çizimi durdurur, düğümleri ve GL kaynaklarını bırakır."""
+    _st["on"] = False
+    _views_timer(False)
     if _st["timer"] is not None:
         _st["timer"].stop()
     if _st.get("ltimer") is not None:
