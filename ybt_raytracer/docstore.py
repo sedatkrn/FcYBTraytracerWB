@@ -88,6 +88,22 @@ def save_materials(doc, floor=None):
         return False
 
 
+def stale_builtin(doc):
+    """Belgede saklı tanımı eklentinin şimdiki hazır malzemesinden farklı olan hazır malzeme adları (belgenin tanımı
+    öncelikli olduğu için eklenti güncellenince bunlar eski görünümünde kalır)."""
+    from .matpreview import key_of
+    user = M.load_user()
+    return sorted((n for n, m in doc_materials(doc).items() if n in M.BUILTIN and n not in user and key_of(m) != key_of(M.BUILTIN[n])),
+                  key=M.sort_key)
+
+
+def refresh_builtin(doc, names):
+    """Adları verilen hazır malzemelerin belgedeki tanımını eklentideki güncel tanımla değiştirir."""
+    defs = dict(doc_materials(doc))
+    defs.update({n: M.normalize(M.BUILTIN[n]) for n in names if n in M.BUILTIN})
+    return _put(doc, K_MAT, _dump(defs))
+
+
 class _SaveObs(object):
     """Dosya kaydedilmeden hemen önce malzeme tanımlarını belgeye yazar (render alınmamış, pencere kapatılmamış olsa da)."""
 

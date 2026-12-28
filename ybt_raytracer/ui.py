@@ -1955,6 +1955,11 @@ def main(lang=None):
     def refresh_post(*_a):
         """Lens efekti ayarı değişti: son render'a efektler yeniden uygulanır (yeniden render almadan)."""
         apply_post()
+        try:
+            from . import viewmat as _vm
+            _vm.refresh_flare()                                 # açık görünüm önizlemesi de güncellensin
+        except Exception:
+            pass
         if state["busy"] or state.get("post") is None or state["out"] is None or state.get("hist_view"):
             return
         try:

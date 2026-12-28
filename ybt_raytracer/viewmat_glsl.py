@@ -9,19 +9,20 @@ Birebir taşınanlar
     konum; tek kez / kenar; aynalı tekrar)
   * Katman yığını: _stack / _blend (9 karışım modu, opaklık, ters çevirme, tek kez kapsama maskesi), tüm kanallar
     (renk, yayılı, parlama, parlaklık, yansıma, saydamlık, kendi ışığı, bump)
-  * Prosedürel desenler: procedural.evaluate (10 tür; aynı tamsayı karması ve gradyan gürültüsü, ayak izi sönümlemesi)
+  * Prosedürel desenler: procedural.evaluate (tüm türler; aynı tamsayı karması ve gradyan gürültüsü, ayak izi sönümlemesi)
   * Stokastik döşeme (hex tiling): render'ın rastgele ötelemeleri Python'da hesaplanıp tablo dokusu olarak verilir (aynı desen)
   * Bump: _bump_normal (dört noktalı tetrahedron türevi, aynı adım ve yükseklik formülü, seviyeler)
   * Işıklar, ortam ışığı (sabit / gökyüzü tablosu / HDRI SH9), HDRI güneşi, parlama, metal, vernik, kendi ışığı,
     yansıma (Fresnel, vernik, cam), cam emilimi, pozlama, ton eşleme
-Görünümde olmayanlar (yalnız render): gölgeler, AO, GI, nesneler arası yansıma, kırılma, sanal zemin, anizotropik süzme.
-Yansıma ortamı (HDRI ya da gökyüzü) görünür; diğer nesneler yansımaz.
+Görünümde olmayanlar (yalnız render): GI, sanal zemin. Gölge, AO, nesne yansıması ve kırılma yaklaşık yöntemlerle ayrı modüllerde.
+Metal yansımayı kendi rengine boyar (render ile aynı).
 """
 import math
 
 import numpy as np
 
 from . import materials as M
+from . import procedural as _proc
 
 AUX_UNIT, ENV_UNIT = 12, 13     # ortak dokular (sky + sonda, HDRI): Coin dışında, Qt ile doğrudan GL'de bu birimlere bağlanır
 MAX_UNITS = 8                  # gölgelendirici başına katman doku birimi üst sınırı (Coin en çok 8 birim: GL_MAX_TEXTURE_UNITS)
@@ -108,6 +109,20 @@ float blend1(float r, float v, int m, float op){
 }
 """
 
+# Anizotropik süzme (render._tex_aniso karşılığı): eğik bakılan yüzeyde pikselin uzun izi boyunca 4 örnek ortalanır, mip
+# düzeyi kısa ize göre seçilir; zemin / duvar uzakta bulanık lekeye dönmez. Dik bakılan yerde eski tek örnek.
+_FS_ANISO = """
+vec4 texan(sampler2D t, vec2 uv){
+  vec2 sz = vec2(textureSize(t, 0)); vec2 gx = dFdx(uv), gy = dFdy(uv);
+  float lx = length(gx * sz), ly = length(gy * sz); bool xm = lx > ly;
+  float mx = max(lx, ly), mn = max(min(lx, ly), mx / 4.0);
+  if (mx <= 1.0 || mx < 1.5 * mn) return textureGrad(t, uv, gx, gy);
+  vec2 g = xm ? gx : gy; vec2 a = g * (mn / mx), b = xm ? gy : gx; vec3 c = vec3(0.0);
+  for (int i = 0; i < 4; i++) c += pow(textureGrad(t, uv + g * ((float(i) + 0.5) / 4.0 - 0.5), a, b).rgb, vec3(2.2));
+  return vec4(pow(c * 0.25, vec3(1.0 / 2.2)), 1.0);
+}
+"""
+
 _FS_PROC = """
 uint ihash(int ix, int iy, int iz, int seed){
   uint h = uint(ix) * 374761393u + uint(iy) * 668265263u + uint(iz) * 1274126177u + uint(seed) * 144665u + 1013904223u;
@@ -142,6 +157,74 @@ float fbm(vec3 p, int oct, float gain, int seed, float foot, int mode){
   return acc / max(nrm, 1e-9);
 }
 """ % dict(GRAD=", ".join("vec3(%d.0, %d.0, %d.0)" % g for g in _GRAD))
+
+
+_FS_PAT = """
+float ss(float a, float b, float x){ float t = clamp((x - a) / max(b - a, 1e-9), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float tileval(float d, float tone, float gap, float w){ return mix(0.18, 0.62 + 0.38 * tone, ss(gap - w, gap + w, d)); }
+float h8(float a, float b, int seed){ return float(ihash(int(a), int(b), 0, seed) & 255u) / 255.0; }
+float pfade(float fw){ return clamp(1.6 - 2.0 * fw, 0.0, 1.0); }
+vec3 voronoi(vec3 p, int seed){
+  ivec3 i = ivec3(floor(p)); float b1 = 1e9, b2 = 1e9; uint bh = 0u;
+  for (int k = 0; k < 27; k++){
+    ivec3 c = i + ivec3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
+    uint h = ihash(c.x, c.y, c.z, seed);
+    vec3 e = vec3(c) + 0.1 + 0.8 * vec3(float(h & 1023u), float((h >> 10u) & 1023u), float((h >> 20u) & 1023u)) / 1023.0 - p;
+    float d = dot(e, e);
+    if (d < b1){ b2 = b1; b1 = d; bh = h; } else if (d < b2) b2 = d;
+  }
+  return vec3(sqrt(b1), sqrt(b2), float(ihash(int(bh), 0, 0, seed) & 1023u) / 1023.0);
+}
+float pat_cells(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fd = pfade(ft * s); return fd <= 0.0 ? 0.5 : mix(0.5, voronoi(p * s, seed).z, fd); }
+float pat_cracks(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fd = pfade(ft * s); if (fd <= 0.0) return 0.7;
+  vec3 f = voronoi(p * s, seed); return mix(0.7, ss(0.0, 0.04 + 0.6 * gain, f.y - f.x), fd); }
+float pat_bumps(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fd = pfade(ft * s); if (fd <= 0.0) return 0.6;
+  float f = voronoi(p * s, seed).x; return mix(0.6, clamp(1.0 - 1.5 * f * f, 0.0, 1.0), fd); }
+float pat_thinveins(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fw = ft * s, t = fbm(p * s * 1.3, oct, 0.55, seed + 7, fw * 1.3, 1) - 0.5;
+  vec3 a = p * s + t * 2.2 * vec3(1.0, 0.7, -0.6); float wd = 0.03 + 0.25 * gain;
+  float v1 = 1.0 - ss(0.0, 1.0, abs(gnoise(a, seed)) / (wd + fw));
+  float v2 = 1.0 - ss(0.0, 1.0, abs(gnoise(a * 2.3 + 5.1, seed + 1)) / (wd * 0.8 + 2.0 * fw));
+  float k = ss(-0.25, 0.35, gnoise(p * s * 0.6 + 9.7, seed + 2));
+  return max(v1 * (0.25 + 0.75 * k), 0.55 * v2 * (1.0 - 0.7 * k)) * pfade(fw); }
+float pat_streaks(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float acc = 0.0, nrm = 0.0, amp = 1.0, fr = 1.0;
+  for (int k = 0; k < oct; k++){
+    float fd = pfade(ft * s * fr);
+    if (fd > 0.0) acc += amp * fd * gnoise(vec3(q.x * 1.5 * fr, q.y * s * fr, 7.3 * float(k) + 0.5), seed + k);
+    nrm += amp; amp *= gain; fr *= 2.0;
+  }
+  return 0.5 + 0.8 * acc / nrm; }
+float pat_tiles(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fw = ft * s; vec2 a = q * s, i = floor(a), f = a - i; vec2 m = min(f, 1.0 - f);
+  return mix(0.76, tileval(min(m.x, m.y), h8(i.x, i.y, seed), 0.03, max(0.015, 0.7 * fw)), pfade(fw)); }
+float pat_planks(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fw = ft * s; vec2 a = q * s; float ib = floor(a.y); a.x = a.x / 7.0 + h8(ib, 0.0, seed + 11);
+  float ia = floor(a.x), fa = a.x - ia, fb = a.y - ib;
+  float d = min(min(fa, 1.0 - fa) * 7.0, min(fb, 1.0 - fb));
+  return mix(0.78, tileval(d, h8(ia, ib, seed), 0.02, max(0.015, 0.7 * fw)), pfade(fw)); }
+float pat_hexagons(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  float fw = ft * s; vec2 a = q * s, r = vec2(1.0, 1.7320508);
+  vec2 u = a - r * floor(a / r) - 0.5 * r, c = a - 0.5 * r; vec2 w = c - r * floor(c / r) - 0.5 * r;
+  vec2 g = dot(u, u) < dot(w, w) ? u : w; vec2 ag = abs(g);
+  float d = 0.5 - max(ag.x, 0.5 * ag.x + 0.8660254 * ag.y);
+  vec2 id = floor((a - g) / vec2(0.5, 0.8660254) + 0.5);
+  return mix(0.76, tileval(d, h8(id.x, id.y, seed), 0.03, max(0.015, 0.7 * fw)), pfade(fw)); }
+float pat_weave(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  vec2 a = q * s, i = floor(a), f = 2.0 * (a - i) - 1.0; int k = int(i.x) + int(i.y);
+  bool up = oct >= 2 ? (k & 3) < 2 : (k & 1) == 0;
+  return mix(0.61, up ? 0.45 + 0.55 * (1.0 - f.x * f.x) : 0.10 + 0.45 * (1.0 - f.y * f.y), pfade(ft * s)); }
+float pat_knurl(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  vec2 a = q * s; vec2 t = vec2(a.x + a.y, a.x - a.y); t = abs(t - floor(t) - 0.5);
+  return mix(0.333, 1.0 - 2.0 * max(t.x, t.y), pfade(ft * s)); }
+float pat_plate(vec3 p, vec2 q, float s, int oct, float gain, int seed, float ft){
+  vec2 a = q * s, i = floor(a), c = a - i - 0.5; vec2 e = vec2(c.x + c.y, c.x - c.y) * 0.7071068;
+  if (((int(i.x) + int(i.y)) & 1) != 0) e = e.yx;
+  return mix(0.16, ss(0.0, 0.6, 1.0 - (e.x / 0.52) * (e.x / 0.52) - (e.y / 0.15) * (e.y / 0.15)), pfade(ft * s)); }
+"""
 
 
 # ======================================================================== katmanlar
@@ -265,7 +348,7 @@ class Gen(object):
     # -- tek görüntü örneği (düz ya da stokastik)
     def _sample_expr(self, u_tex, tx, uv, hexinfo):
         if hexinfo is None:
-            return "texture2D(ytex%d, %s).rgb" % (u_tex, uv)
+            return "texan(ytex%d, %s).rgb" % (u_tex, uv)
         u_tab, x0, y0 = hexinfo
         return "hexsamp(ytex%d, ytex%d, %s, ivec2(%d, %d), %s)" % (u_tex, u_tab, uv, x0, y0, _v3(tx.mean ** (1.0 / 2.2)))
 
@@ -415,7 +498,7 @@ class Gen(object):
         o.append("}")
         self.fns.append("\n".join(o))
         sz_bump = "(%s) * %s" % (szx.replace("he.", "whe.") if not (size > 0.0 or tp["world"]) else szx, _f(sav))
-        return dict(fn=name, cov=False, sz=sz_bump, eps="(%s) / 40.0" % sz_bump)
+        return dict(fn=name, cov=False, sz=sz_bump, eps="(%s) / %s" % (sz_bump, _f(_proc.bump_div(str(q.get("ptype")), q))))
 
     @staticmethod
     def _proc_eval(pt, q):
@@ -429,6 +512,16 @@ class Gen(object):
         A, B, X = _AX[a_], _AX[b_], _AX[ax]
         S = _f(stripes)
         o = []
+        if pt in _proc.FLAT and bool(q.get("pauto", False)):  # düzlem yüzün baskın ekseninden (procedural.evaluate ile aynı)
+            o.append("  vec3 an = abs(nl); int pk = (an.z >= an.x && an.z >= an.y) ? 2 : (an.y >= an.x ? 1 : 0);")
+            o.append("  p = vec3(pk == 0 ? p.y : p.x, pk == 2 ? p.y : p.z, 0.0);")
+            A, B = "x", "y"
+        if pt == "lines":
+            o.append("  float v = 0.5 + 0.5 * cos(PI2 * p.%s * %s) * pfade(ft * %s);" % (X, S, S))
+            pt = ""
+        if pt in _proc._FINE:
+            o.append("  float v = pat_%s(p, vec2(p.%s, p.%s), %s, %d, %s, %d, ft);" % (pt, A, B, S, octv, _f(gain), seed))
+            pt = ""
         if pt == "turbulence":
             o.append("  float v = fbm(p * 4.0, %d, %s, %d, ft * 4.0, 0);" % (octv, _f(gain), seed))
         elif pt == "fractal":
@@ -462,7 +555,7 @@ class Gen(object):
             o.append("  float rr = length(p);")
             o.append("  float t = fbm(p * 2.0, %d, %s, %d, ft * 2.0, 1);" % (octv, _f(gain), seed))
             o.append("  float v = 0.5 + 0.5 * sin(PI2 * (rr * %s + 0.4 * (t - 0.5)));" % S)
-        else:
+        elif pt:
             o.append("  float v = 0.5;")
         c = float(q.get("pcontrast", 0.0))
         if c:
@@ -924,6 +1017,8 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
         body.append("  rop = clamp(1.0 - (1.0 - rop) * (1.0 - %s * (0.04 + 0.96 * fr5)), 0.0, 0.95);" % _f(coat))
     body.append("  float R = glass ? clamp(rfl * (0.15 + 0.85 * fr5), 0.0, 0.95) : rop;")
     body.append("  vec3 rc = vec3(0.0);")
+    if float(m["metal"]) > 0.0:                           # metal: yansıma yüzey renginde, kaydırmada beyaz (render ile aynı)
+        body.append("  vec3 rtint = glass ? vec3(1.0) : 1.0 - %s * (1.0 - fr5) * (1.0 - min(albraw, vec3(1.0)));" % _f(m["metal"]))
     body.append("  if (R > 0.0) { vec3 D = reflect(-V, N); float lv = %s; rc = envlook(normalize(D), lv); }"
                 % ("glass ? 0.0 : glosslevel(glv)" if fl["env"] else "0.0"))
     if env.get("probe"):                                  # nesne / zemin yansıması: sonda (parlak yüzeyde keskin, pürüzlüde silinir)
@@ -950,6 +1045,8 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
         body.append("    rc = pow(pm.rgb, vec3(2.2)) * ymf.w + (1.0 - pm.a) * envlook(D, %s);"
                     % ("glass ? 0.0 : glosslevel(glv)" if fl["env"] else "0.0"))
         body.append("  }")
+    if float(m["metal"]) > 0.0:
+        body.append("  rc *= rtint;")
     ior = float(m.get("ior", 1.0) or 1.0)
     # kırılma: camın arkası düz değil, kırılan yönde görünür (render: kırılan ışın izlenir). Sonda varsa sahne,
     # yoksa ortam haritası o yönde örneklenir; örnek bulunamazsa cam eskisi gibi saydam kalır (arkası GL ile karışır).
@@ -1015,8 +1112,10 @@ def build(mat, lc, lh, diag, env, inst=None, dcols=None):
     env_code = env_code.replace("ENVU_ENV", "yenv" if has_env_tex else "yaux")
     fs = _FS_COMMON % dict(SAMPLERS="\n".join(samplers))
     fs += _RGBM + "\n"
+    if any("texan(" in f for f in fns):
+        fs += _FS_ANISO
     if g.need_proc:
-        fs += _FS_PROC
+        fs += _FS_PROC + (_FS_PAT if any("pat_" in f or "pfade(" in f for f in fns) else "")
     if any(k[0] == "tab" for k, _s in g.units):
         fs += _HEX_FN
     fs += "\n".join(fns) + "\n"

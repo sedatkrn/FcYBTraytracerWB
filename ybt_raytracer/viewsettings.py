@@ -95,6 +95,13 @@ def open_dialog():
                        "arka planı kalır; HDRI yine aydınlatır ve yansır."))
     form.addRow("", cb_bg)
 
+    # --- lens flare
+    cb_fl = QtGui.QCheckBox(T("Lens flare"))
+    cb_fl.setChecked(_vm.flare_enabled())
+    cb_fl.setToolTip(T("Flare'ı açık ışıkların parlaması, çizgileri ve lens yansımaları görünümde de çizilir (render ile aynı yer ve "
+                       "biçim; ışık bir nesnenin arkasına girince kaybolur). Flare'ın kendisi ışık özelliklerinden açılır."))
+    form.addRow("", cb_fl)
+
     # --- HDRI doku çözünürlüğü
     cb_env = QtGui.QComboBox()
     cb_env.addItem(T("Yarım (1024 px)"), 1024)
@@ -147,11 +154,12 @@ def open_dialog():
         _vm.set_mirror_enabled(cb_mir.isChecked())
         _vm.set_ao_enabled(cb_ao.isChecked())
         _vm.set_bg_enabled(cb_bg.isChecked())
+        _vm.set_flare_enabled(cb_fl.isChecked())
         _vm.set_env_tex_width(cb_env.itemData(cb_env.currentIndex()))
         _vm.set_fx_scale(float(cb_fx.itemData(cb_fx.currentIndex())))
 
     sp_sh.valueChanged.connect(lambda _v: _apply())
-    for c in (cb_probe, cb_mir, cb_ao, cb_bg):
+    for c in (cb_probe, cb_mir, cb_ao, cb_bg, cb_fl):
         c.toggled.connect(lambda _v: _apply())
     for cb_ in (cb_fx, cb_env):
         cb_.currentIndexChanged.connect(lambda _v: _apply())
@@ -163,6 +171,7 @@ def open_dialog():
         cb_mir.setChecked(True)
         cb_ao.setChecked(True)
         cb_bg.setChecked(True)
+        cb_fl.setChecked(True)
         cb_env.setCurrentIndex(1)
         cb_fx.setCurrentIndex(0)
         busy["v"] = False

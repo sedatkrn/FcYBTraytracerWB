@@ -167,8 +167,9 @@ _GHOST_TINTS = np.array([[1.0, 0.55, 0.25], [0.45, 1.0, 0.55], [0.35, 0.6, 1.0],
                          [0.95, 0.9, 0.45], [0.55, 0.85, 1.0]], np.float32)
 
 
-def _ghosts(buf, x, y, S_, col, I, n, seed):
-    w, h = buf.shape[1], buf.shape[0]
+def ghost_list(x, y, S_, col, w, h, n, seed):
+    """Lens yansımaları: [(x, y, yarıçap, şiddet, renk, halka mı)] (görünümdeki flare da bunu kullanır: viewflare)."""
+    out = []
     rng = np.random.RandomState(seed % (2 ** 31))
     cx, cy = w / 2.0, h / 2.0
     vx, vy = x - cx, y - cy
@@ -180,7 +181,13 @@ def _ghosts(buf, x, y, S_, col, I, n, seed):
         rg = S_ * rng.uniform(0.18, 1.0)
         amp = rng.uniform(0.035, 0.10) * (0.6 + 0.4 * min(1.0, 0.3 * S_ / max(rg, 1e-3)))
         tint = _GHOST_TINTS[rng.randint(len(_GHOST_TINTS))] * 0.7 + col * 0.3
-        ring = rng.uniform() < 0.3
+        out.append((gx, gy, rg, amp, tint, rng.uniform() < 0.3))
+    return out
+
+
+def _ghosts(buf, x, y, S_, col, I, n, seed):
+    w, h = buf.shape[1], buf.shape[0]
+    for gx, gy, rg, amp, tint, ring in ghost_list(x, y, S_, col, w, h, n, seed):
         wn = _win(gx, gy, rg * 1.15, w, h)
         if wn is None:
             continue

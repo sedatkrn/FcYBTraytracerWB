@@ -308,3 +308,32 @@ def kd_order(c, leaf):
         sa[sp], sb[sp] = a, kth
         sp += 1
     return idx
+
+
+@njit(nogil=True, cache=True)
+def voronoi(p, seed, f1, f2, tone):
+    """Hücre gürültüsü (procedural._voronoi ile birebir): en yakın iki çekirdeğe uzaklık ve hücrenin rastgele tonu."""
+    M = np.int64(0xFFFFFFFF)
+    for n in range(p.shape[0]):
+        x, y, z = p[n, 0], p[n, 1], p[n, 2]
+        ix, iy, iz = np.int64(np.floor(x)), np.int64(np.floor(y)), np.int64(np.floor(z))
+        b1, b2, bh = 1e9, 1e9, np.int64(0)
+        for dz in range(-1, 2):
+            for dy in range(-1, 2):
+                for dx in range(-1, 2):
+                    cx, cy, cz = ix + dx, iy + dy, iz + dz
+                    h = (cx * 374761393 + cy * 668265263 + cz * 1274126177 + seed * 144665 + 1013904223) & M
+                    h = ((h ^ (h >> 13)) * 1274126177) & M
+                    h = (h ^ (h >> 16)) & M
+                    ax = cx + 0.1 + 0.8 * (h & 1023) / 1023.0 - x
+                    ay = cy + 0.1 + 0.8 * ((h >> 10) & 1023) / 1023.0 - y
+                    az = cz + 0.1 + 0.8 * ((h >> 20) & 1023) / 1023.0 - z
+                    d = ax * ax + ay * ay + az * az
+                    if d < b1:
+                        b2, b1, bh = b1, d, h
+                    elif d < b2:
+                        b2 = d
+        f1[n], f2[n] = np.sqrt(b1), np.sqrt(b2)
+        t = (bh * 374761393 + seed * 144665 + 1013904223) & M
+        t = ((t ^ (t >> 13)) * 1274126177) & M
+        tone[n] = (((t ^ (t >> 16)) & M) & 1023) / 1023.0

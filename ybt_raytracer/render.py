@@ -11,7 +11,7 @@ from .materials import shininess as _shin
 from .i18n import T
 from . import envmap
 from .textures import load as load_texture, sample_gray as _sample_gray
-from .procedural import evaluate as _proc_eval
+from .procedural import bump_div as _bump_div, evaluate as _proc_eval
 from .core import _any, _closest, _closest_sorted, _dot, _norm, camera_basis
 from .parallel import _Ticker, _limit_blas
 from . import postfx as _postfx
@@ -423,11 +423,11 @@ def _layer_val(scene, ly, kind, Pc, ng, Dh, tid, dist, rn, pix_ang, cov_out=None
             v = _tex_sample(scene, ly["tx"], ly["tw"], ly["tp"], Pc, ng, Dh, tid, dist, rn, pix_ang, gray=gray, cov_out=cov_out)
     else:
         tp = ly["tp"]
-        Q, _nl, hext = _tex_space(scene, tp, Pc, ng, tid)
+        Q, nl_, hext = _tex_space(scene, tp, Pc, ng, tid)
         sz = _proc_size(scene, ly, hext, len(Pc))
         cosg = np.maximum(np.abs(_dot(ng, Dh)), 0.2)
         foot = dist * pix_ang / cosg * (1.0 + 3.0 * rn)
-        g = _proc_eval(ly["q"]["ptype"], Q / sz[:, None], ly["q"], foot / (sz * float(np.mean(tp["s"]))))
+        g = _proc_eval(ly["q"]["ptype"], Q / sz[:, None], ly["q"], foot / (sz * float(np.mean(tp["s"]))), nl_)
         v = g if gray else ly["c1"] + (ly["c2"] - ly["c1"]) * g[:, None]
     return (1.0 - v) if ly["inv"] else v
 
@@ -492,7 +492,7 @@ def _bump_normal(scene, layers, nrm, height, ctx, lo=0.0, hi=1.0):
         if ly["proc"]:
             _Q, _nl, hext = _tex_space(scene, tp, Pc, ng, tid)
             sz = _proc_size(scene, ly, hext, n) * float(np.mean(tp["s"]))
-            eps = np.minimum(eps, sz / 40.0)
+            eps = np.minimum(eps, sz / _bump_div(ly["q"]["ptype"], ly["q"]))
         else:
             sz = np.full(n, ly["tw"] * float(np.mean(tp["s"])))
             if tp.get("fit"):
@@ -724,6 +724,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
     coat_tab = np.array([0.0] + [float(m.get("coat", 0.0)) for m in mt_])          # vernik (clearcoat)
     absorb_tab = np.array([0.0] + [float(m.get("absorb", 0.0)) for m in mt_])      # cam emilimi
     has_mat = len(mt_) > 0
+    tint_on = has_mat and float(metal_tab.max()) > 0.0
     coat_on = has_mat and float(coat_tab.max()) > 0.0
     absorb_on = has_mat and bool(S.GLASS) and float(absorb_tab.max()) > 0.0
     # doku katmanları: malzeme indeksi (1 tabanlı, mid ile aynı) -> {kanal: [hazır katman, ...]} (alttan üste)
@@ -1110,6 +1111,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
         RN = np.zeros(n, dtype=np.int64)
         RP = np.ones(n, dtype=bool)
         RF = np.zeros(n, dtype=bool)                           # zeminden yansımış ışın mı
+        RC = np.ones((n, 3)) if tint_on else None              # metal yansımasının rengi (yansıyan ışın yüzey rengine boyanır)
         RL = np.zeros(n)                                       # ortam haritası bulanıklık düzeyi (parlaklığı düşük yüzeyden yansıyan ışın)
         maxdepth = 1 if not secondary else (9 if refr else 6)
         for depth in range(maxdepth):
@@ -1168,7 +1170,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
                         env_c[em] = rad_ * env_i
                 if f_on:
                     env_c = np.where(RF[miss][:, None], env_c * S.FLOOR_SKY_REFL, env_c)   # gökyüzü zeminde düz mavi ayna gibi durmasın
-                _acc(acc, pix[miss], RW[miss][:, None] * env_c)
+                _acc(acc, pix[miss], RW[miss][:, None] * env_c if RC is None else RW[miss][:, None] * RC[miss] * env_c)
 
             hi = np.nonzero(ti >= 0)[0]
             if len(hi) == 0:
@@ -1408,7 +1410,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
                 rfh = RF[hi]
                 if rfh.any():
                     W = np.where(rfh, W * np.exp(-tb[hi] / (S.FLOOR_FADE * scene.diag)), W)
-            _acc(acc, pix[hi], (W * wl)[:, None] * surf)
+            _acc(acc, pix[hi], (W * wl)[:, None] * surf if RC is None else (W * wl)[:, None] * RC[hi] * surf)
 
             if depth + 1 >= maxdepth:
                 break
@@ -1421,9 +1423,13 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
                     gl_ = np.sqrt(np.maximum(shin_h[sel] - 2.0, 0.0) / 600.0)
                     op_ = ~glass[sel] & (mt[sel] > 0) & (tid[sel] < scene.count)
                     lv_ = np.where(op_, np.maximum(lv_, envmap.gloss_level(gl_, env.levels[0].shape[1])), lv_)
+                Cr = None
+                if RC is not None:                               # metal: dik bakışta yüzey rengi, kaydırmada beyaz (Schlick)
+                    mk_ = (metal_k[sel] * ~glass[sel] * (1.0 - (1 - cosv[sel]) ** 5))[:, None]
+                    Cr = RC[hi][sel] * (1.0 - mk_ * (1.0 - np.minimum(albedo_raw[sel], 1.0)))
                 nxt.append((pix[hi][sel], P[sel] + ngeo[sel] * eps, _norm(Dr), (W * wr)[sel],
                             RN[hi][sel] + 1, np.zeros(len(sel), dtype=bool),
-                            (tid[sel] == fid) if f_on else np.zeros(len(sel), dtype=bool), lv_))
+                            (tid[sel] == fid) if f_on else np.zeros(len(sel), dtype=bool), lv_, Cr))
             sel = np.nonzero(wt * W > 0.02)[0]
             if len(sel):                                         # camdan geçen ışınlar
                 Dt = Dh[sel]
@@ -1441,7 +1447,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
                         Dt[rs] = _norm(Dn)
                         RPt = RPt & ~rs
                 nxt.append((pix[hi][sel], P[sel] + Dt * eps, Dt, (W * wt)[sel],
-                            RN[hi][sel], RPt, RF[hi][sel], RL[hi][sel]))
+                            RN[hi][sel], RPt, RF[hi][sel], RL[hi][sel], None if RC is None else RC[hi][sel]))
             if not nxt:
                 break
             pix = np.concatenate([q[0] for q in nxt])
@@ -1452,6 +1458,7 @@ def _render(scene, cam, w, h, shadows=True, progress=None, tile=16, brute=False,
             RP = np.concatenate([q[5] for q in nxt])
             RF = np.concatenate([q[6] for q in nxt])
             RL = np.concatenate([q[7] for q in nxt])
+            RC = np.concatenate([q[8] for q in nxt]) if RC is not None else None
         return acc
 
     fresnel_on = bool(S.FRESNEL)

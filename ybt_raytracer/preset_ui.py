@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Görselli malzeme listesi: kütüphanedeki malzemeler küçük resimleriyle (matpreview). Malzemeler penceresinden açılır.
+"""Görselli malzeme listesi: kütüphanedeki malzemeler küçük resimleriyle (matpreview). Malzemeler penceresinden ya da araç
+çubuğundan (open_panel) açılır.
 
-Tıkla = düzenleyiciye yükle, çift tıkla = seçili nesnelere ata. Resmi olmayan (kullanıcı) malzemeler arka planda çizilir."""
+Resmi 3B görünümde bir gövdenin üzerine sürükle = ona ata, çift tıkla = seçili nesnelere ata; Malzemeler penceresinden
+açıldıysa tıkla = düzenleyiciye yükle. Resmi olmayan (kullanıcı) malzemeler arka planda çizilir."""
 import threading
 
 from . import materials as M
@@ -12,10 +14,28 @@ from .i18n import T
 ICON = 96
 
 
-def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
+def open_presets(parent, doc, on_load, on_assign, floor=lambda: "", hint_text=None):
     """Pencereyi kurar ve gösterir. on_load(ad) / on_assign(ad): tıklama / çift tıklama. floor(): sanal zeminin malzeme adı.
-    Döner: pencere; `refresh_items()` kütüphane değişince listeyi yeniler."""
+    doc: belge ya da belgeyi veren fonksiyon (etkin belgeyi izleyen pencere). Döner: pencere; `refresh_items()` kütüphane değişince listeyi yeniler."""
     from PySide import QtCore, QtGui
+
+    get_doc = doc if callable(doc) else (lambda: doc)
+
+    class List(QtGui.QListWidget):
+        def startDrag(self, _acts):
+            it = self.currentItem()
+            if it is not None:
+                from . import matdrop
+                matdrop.drag(self, it.data(QtCore.Qt.UserRole), it.icon().pixmap(ICON, ICON), dropped)
+
+    def dropped(obj, name):
+        """Bir gövdenin üzerine bırakıldı: ata; önizleme kapalıysa aç (yoksa sonuç görünmezdi)."""
+        import FreeCAD
+        from . import commands, matdrop, viewmat
+        matdrop.assign(obj.Document, [obj], name)
+        if not viewmat.is_on():
+            commands.toggle_view_materials(True)
+        FreeCAD.Console.PrintMessage("YBT: %s -> %s\n" % (T(name) if name in M.BUILTIN else name, obj.Label))
 
     dlg = QtGui.QDialog(parent)
     dlg.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinimizeButtonHint)
@@ -36,16 +56,19 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
     row.addWidget(cb, 1)
     row.addWidget(ed, 1)
     lay.addLayout(row)
-    lst = QtGui.QListWidget()
+    lst = List()
     lst.setViewMode(QtGui.QListView.IconMode)
     lst.setMovement(QtGui.QListView.Static)
+    lst.setDragEnabled(True)                                    # setMovement(Static) sürüklemeyi kapatır: sonra açılır
+    lst.setDragDropMode(QtGui.QAbstractItemView.DragOnly)
     lst.setResizeMode(QtGui.QListView.Adjust)
     lst.setIconSize(QtCore.QSize(ICON, ICON))
     lst.setGridSize(QtCore.QSize(ICON + 18, ICON + 40))
     lst.setWordWrap(True)
     lst.setUniformItemSizes(True)
     lay.addWidget(lst, 1)
-    hint = QtGui.QLabel(T("Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata"))
+    hint = QtGui.QLabel(hint_text or T("Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata  ·  Gövdeye sürükle: ata"))
+    hint.setWordWrap(True)
     hint.setStyleSheet("color: #85858a;")
     lay.addWidget(hint)
 
@@ -99,7 +122,8 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
 
     def refresh_items(*_a):
         cur = lst.currentItem().data(QtCore.Qt.UserRole) if lst.currentItem() is not None else None
-        lib, user = M.library(doc), M.load_user()
+        doc_ = get_doc()
+        lib, user = M.library(doc_), M.load_user()
         flt, sel = ed.text().strip().lower(), cb.currentData()
         shown = lambda n: T(n) if n in M.BUILTIN else n
         if sel == "*":
@@ -107,7 +131,7 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
         elif sel == "+":
             names = [n for n in lib if n in user or n not in M.BUILTIN]
         elif sel == "=":
-            used = {M.assigned(o) for o in doc.Objects} | {floor()}
+            used = {M.assigned(o) for o in (doc_.Objects if doc_ is not None else [])} | {floor()}
             names = [n for n in lib if n in used]
         else:
             names = [n for n in dict(M.CATEGORIES).get(sel, []) if n in lib]
@@ -141,4 +165,66 @@ def open_presets(parent, doc, on_load, on_assign, floor=lambda: ""):
     refresh_items()
     dlg.resize(4 * (ICON + 18) + 40, 620)
     dlg.show()
+    return dlg
+
+
+def open_panel():
+    """Araç çubuğundaki "Malzeme Listesi": FreeCAD'in üstünde duran, etkin belgeyi izleyen bağımsız liste."""
+    import FreeCAD
+    import FreeCADGui as Gui
+    from PySide import QtCore
+    old = getattr(FreeCAD, "_ybt_preset_dlg", None)
+    try:
+        if old is not None and old.isVisible():
+            old.setWindowState(old.windowState() & ~QtCore.Qt.WindowMinimized)
+            old.raise_()
+            old.activateWindow()
+            return old
+    except Exception:                                           # silinmiş Qt nesnesi
+        pass
+
+    def assign_selected(name):
+        from . import commands, matdrop, viewmat
+        doc = FreeCAD.ActiveDocument
+        if doc is None:
+            return
+        tab, objs = matdrop.targets(doc), []
+        for s in Gui.Selection.getSelectionEx(doc.Name, 0):
+            for sub in (s.SubElementNames or [""]):
+                o = matdrop._resolve(doc, {"ParentObject": s.Object, "SubName": sub, "Object": s.ObjectName}, tab)
+                if o is not None and o not in objs:
+                    objs.append(o)
+        if not objs:
+            Gui.getMainWindow().statusBar().showMessage(T("Önce bir gövde seçin ya da malzemeyi gövdenin üzerine sürükleyin."), 5000)
+            return
+        matdrop.assign(doc, objs, name)
+        if not viewmat.is_on():
+            commands.toggle_view_materials(True)
+
+    def floor():
+        from . import docstore
+        return str(docstore.get_setting(FreeCAD.ActiveDocument, "FLOOR_MATERIAL", "") or "")
+
+    dlg = open_presets(Gui.getMainWindow(), lambda: FreeCAD.ActiveDocument, lambda _n: None, assign_selected, floor,
+                       T("Gövdenin üzerine sürükle: ata  ·  Çift tıkla: seçili gövdelere ata"))
+    tm = QtCore.QTimer(dlg)
+    tm.setSingleShot(True)
+    tm.timeout.connect(dlg.refresh_items)
+
+    class Obs(object):
+        def slotActivateDocument(self, _d):
+            tm.start(200)
+
+        def slotDeletedDocument(self, _d):
+            tm.start(200)
+    ob = Obs()
+    FreeCAD.addDocumentObserver(ob)
+
+    def bye(*_a):
+        try:
+            FreeCAD.removeDocumentObserver(ob)
+        except Exception:
+            pass
+    dlg.finished.connect(bye)
+    FreeCAD._ybt_preset_dlg = dlg
     return dlg

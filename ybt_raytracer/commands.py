@@ -26,7 +26,7 @@ Kullanıcı JSON dosyaları ve nesne özellikleri (YBTMaterial / YBTInclude) bu 
 """
 import os
 
-COMMANDS = ("YBT_Render", "YBT_QuickRender", "YBT_GodotRender", "YBT_CyclesRender", "YBT_NewScene", "YBT_DistantLight", "YBT_PointLight", "YBT_SpotLight", "YBT_Camera", "YBT_LookThrough", "YBT_CameraUpdate", "YBT_CameraProperties", "YBT_LightProperties", "YBT_Materials", "YBT_ViewMaterials", "YBT_ViewSettings", "YBT_SceneEditor", "YBT_Options")
+COMMANDS = ("YBT_Render", "YBT_QuickRender", "YBT_GodotRender", "YBT_CyclesRender", "YBT_NewScene", "YBT_DistantLight", "YBT_PointLight", "YBT_SpotLight", "YBT_Camera", "YBT_LookThrough", "YBT_CameraUpdate", "YBT_CameraProperties", "YBT_LightProperties", "YBT_Materials", "YBT_MaterialList", "YBT_ViewMaterials", "YBT_ViewSettings", "YBT_SceneEditor", "YBT_Options")
 TOOLBAR = "YBT Raytracer"
 MENU = "YBT Raytracer"
 _PARAM = "User parameter:BaseApp/Preferences/Mod/FCYBTRayTracer"      # i18n.py ile aynı grup
@@ -586,6 +586,12 @@ def toggle_view_materials(checked=None):
     return on
 
 
+def open_material_list():
+    """Görselli malzeme listesi (sürükle-bırak ile atama)."""
+    from . import preset_ui
+    return preset_ui.open_panel()
+
+
 def sync_view_materials_action(on):
     """Araç çubuğu düğmesinin basılı durumu önizlemeyle aynı olsun (başka yerden açılıp kapanınca)."""
     try:
@@ -658,6 +664,9 @@ def _commands():
         "YBT_CameraProperties": _Cmd("camera_props.png", "YBT Kamera Özellikleri", "Kamera nesnelerinin özelliklerini düzenler (lens, kadraj, alan derinliği)", open_camera_properties),
         "YBT_LightProperties": _Cmd("light_props.png", "YBT Işık Özellikleri", "Işık nesnelerinin özelliklerini düzenler (renk, şiddet, gölge)", open_light_properties),
         "YBT_Materials": _Cmd("surface_editor.png", "YBT Malzemeler", "Malzemeler (Surface) penceresini açar", open_materials),
+        "YBT_MaterialList": _Cmd("material_list.png", "YBT Malzeme Listesi",
+                                 "Hazır malzemeleri resimleriyle gösterir; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca malzeme atanır",
+                                 open_material_list),
         "YBT_ViewMaterials": _ToggleCmd("view_materials.png", "YBT Görünümde Malzemeler",
                                         "3B görünümde malzemeleri ve dokuları gerçek zamanlı gösterir (belgeyi değiştirmez; tekrar basınca kapanır)",
                                         toggle_view_materials),

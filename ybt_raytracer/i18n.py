@@ -751,6 +751,28 @@ EN = {
     'Tümü': 'All',
     'Görselli malzeme listesi': 'Visual material list',
     'Görselli liste...': 'Visual list...',
+    "Flare'ı açık ışıkların parlaması, çizgileri ve lens yansımaları görünümde de çizilir (render ile aynı yer ve biçim; ışık bir nesnenin arkasına girince kaybolur). Flare'ın kendisi ışık özelliklerinden açılır.":
+        "Glow, streaks and lens ghosts of lights that have flare enabled are also drawn in the view (same place and shape as the render; hidden when the light goes behind an object). Flare itself is switched on in the light properties.",
+    'YBT Malzeme Listesi': 'YBT Material List',
+    'Hazır malzemeleri resimleriyle gösterir; resmi 3B görünümde bir gövdenin üzerine sürükleyip bırakınca malzeme atanır':
+        'Shows the built-in materials as pictures; drag a picture onto a body in the 3D view to assign the material',
+    'Malzeme ata': 'Assign material', 'Bir gövdenin üzerine bırakın': 'Drop it on a body',
+    'Önce bir gövde seçin ya da malzemeyi gövdenin üzerine sürükleyin.': 'Select a body first, or drag the material onto a body.',
+    'Gövdenin üzerine sürükle: ata  ·  Çift tıkla: seçili gövdelere ata': 'Drag onto a body: assign  ·  Double-click: assign to the selected bodies',
+    'Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata  ·  Gövdeye sürükle: ata':
+        'Click: load into the editor  ·  Double-click: assign to the selected objects  ·  Drag onto a body: assign',
+    'Hazır malzemeleri güncelle': 'Update built-in materials',
+    'Hazır malzemeleri güncelle (%d)': 'Update built-in materials (%d)',
+    'Bu dosyada eklentinin eski sürümünden kalma hazır malzeme tanımları var. Yenileriyle değiştirir; dosyanın görünümü değişir.':
+        'This file holds built-in material definitions from an older add-on version. Replaces them with the current ones; the look of the file changes.',
+    'Bu dosyadaki şu malzemeler eklentideki yeni halleriyle değiştirilsin mi? Dosyada bunları elle değiştirdiyseniz o değişiklikler silinir.':
+        'Replace these materials in this file with the current built-in versions? Any edits you made to them in this file are lost.',
+    'Her yüze kendi düzleminden': 'Fit each face from its own side',
+    'Tuğla, karo, dokuma, tırtıl gibi düz desenlerde: desen her yüze kendi yönünden oturur, eksen seçmek gerekmez. Kapalı: desen tek eksene dik düzlemdedir, yan yüzlerde uzar.':
+        'For flat patterns such as brick, tile, weave or knurl: the pattern sits on every face from its own direction, no axis needed. Off: the pattern lies in the plane of one axis and stretches on the side faces.',
+    'Hücreler (granit)': 'Cells (granite)', 'Çatlaklar / taşlar': 'Cracks / stones', 'Çekiç izi': 'Hammer marks', 'Fırça izi': 'Brush marks',
+    'Dokuma': 'Weave', 'Karo': 'Tiles', 'Petek': 'Hexagons', 'Kalas / parke': 'Planks', 'Tırtıl': 'Knurl', 'Baklava sac': 'Tread plate',
+    'Düz çizgiler': 'Straight lines', 'İnce damarlar': 'Thin veins',
     'Malzemeleri küçük resimleriyle gösteren pencereyi açar': 'Opens a window that shows the materials with thumbnails',
     'Bu dosyada kullanılanlar': 'Used in this file',
     'Tıkla: düzenleyiciye yükle  ·  Çift tıkla: seçili nesnelere ata': 'Click: load into the editor  ·  Double-click: assign to the selected objects',

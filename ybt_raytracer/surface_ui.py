@@ -276,6 +276,9 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
     lrow.addStretch(1)
     btn_vis = QtGui.QPushButton(T("Görselli liste..."))
     btn_vis.setToolTip(T("Malzemeleri küçük resimleriyle gösteren pencereyi açar"))
+    btn_upd = QtGui.QPushButton("")                         # yalnız belgede eski tanımlı hazır malzeme varsa görünür
+    btn_upd.setToolTip(T("Bu dosyada eklentinin eski sürümünden kalma hazır malzeme tanımları var. Yenileriyle değiştirir; dosyanın görünümü değişir."))
+    lrow.addWidget(btn_upd)
     lrow.addWidget(btn_vis)
     left.addLayout(lrow)
     lst = QtGui.QListWidget()
@@ -706,6 +709,9 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         padd(4, "ppower", "Küçük güç", 0.05, 0.95, 0.05, 2, "İnce ayrıntı katmanlarının payı (düşük = yumuşak)")
         padd(5, "pstripes", "Desen sıklığı", 0.1, 500.0, 0.5, 1, "Mermer/ahşap/dalga: çizgi sayısı; dama/ızgara/nokta/tuğla: hücre sayısı (doku boyu başına)")
         padd(6, "pseed", "Tohum", 0, 9999, 1, 0, "Aynı ayarlarla farklı bir desen")
+        ck_pa = QtGui.QCheckBox(T("Her yüze kendi düzleminden"))
+        ck_pa.setToolTip(T("Tuğla, karo, dokuma, tırtıl gibi düz desenlerde: desen her yüze kendi yönünden oturur, eksen seçmek gerekmez. Kapalı: desen tek eksene dik düzlemdedir, yan yüzlerde uzar."))
+        gp.addWidget(ck_pa, 9, 0, 1, 3)
         lb_c1, lb_c2 = lab("Renk 1 (koyu)"), lab("Renk 2 (açık)")
         b_c1, b_c2 = QtGui.QPushButton(""), QtGui.QPushButton("")
         gp.addWidget(lb_c1, 7, 0)
@@ -808,7 +814,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         for _cb in d.findChildren(QtGui.QComboBox):                # uzun girdili listeler (dosya adları) paneli genişletmesin
             _cb.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             _cb.setMinimumContentsLength(12)
-        common = [cb_type, cb_blend, sp_op, b_inv, sp_bh, sp_blo, sp_bhi, cb_proj, cb_tile, cb_img, cb_pt, b_c1, b_c2, b_world, b_auto, sp_size] + ax_b + \
+        common = [cb_type, cb_blend, sp_op, b_inv, sp_bh, sp_blo, sp_bhi, cb_proj, cb_tile, cb_img, cb_pt, ck_pa, b_c1, b_c2, b_world, b_auto, sp_size] + ax_b + \
             list(pw.values()) + list(tsp.values())
         BL_LETTER = dict(normal="N", add="+", sub="-", mul="x", div="/", diff="D", screen="S", max="L", min="K")
 
@@ -961,6 +967,8 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             cb_pt.setCurrentIndex(max(0, cb_pt.findData(L["ptype"])))
             for k_, sp_ in pw.items():
                 sp_.setValue(float(L[k_]))
+            ck_pa.setChecked(L["pauto"])
+            ck_pa.setEnabled(L["ptype"] in _proc.FLAT)
             paint_color_btn(b_c1, L["pcolor1"])
             paint_color_btn(b_c2, L["pcolor2"])
             for i_, bb in enumerate(ax_b):
@@ -1005,6 +1013,8 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
             if cb_img.currentData() != "__file__":
                 L["tex"] = cb_img.currentData() or ""
             L["ptype"] = cb_pt.currentData() or "turbulence"
+            L["pauto"] = ck_pa.isChecked()
+            ck_pa.setEnabled(L["ptype"] in _proc.FLAT)
             for k_, sp_ in pw.items():
                 L[k_] = int(round(sp_.value())) if k_ in ("pfreq", "pseed") else float(sp_.value())
             ax_now = next((i_ for i_, bb in enumerate(ax_b) if bb.isChecked() and i_ != L["tex_axis"]), L["tex_axis"])
@@ -1181,7 +1191,7 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         b_load.clicked.connect(lambda *_a: load_external())
         for w_ in [sp_op, sp_bh, sp_blo, sp_bhi, sp_size] + list(pw.values()) + list(tsp.values()):
             w_.valueChanged.connect(on_edit)
-        for w_ in [b_inv, b_world] + ax_b:
+        for w_ in [b_inv, b_world, ck_pa] + ax_b:
             w_.toggled.connect(on_edit)
         b_c1.clicked.connect(lambda *_a: pick_pcolor("pcolor1", b_c1))
         b_c2.clicked.connect(lambda *_a: pick_pcolor("pcolor2", b_c2))
@@ -1329,7 +1339,35 @@ def open_surface(on_change=None, is_busy=None, select=None, add=False):
         finally:
             st["tlock"] = False
 
+    def sync_upd():
+        from . import docstore
+        try:
+            ns_ = docstore.stale_builtin(doc)
+        except Exception:
+            ns_ = []
+        btn_upd.setText(T("Hazır malzemeleri güncelle (%d)") % len(ns_))
+        btn_upd.setVisible(bool(ns_))
+        return ns_
+
+    def do_upd():
+        from . import docstore
+        ns_ = sync_upd()
+        if not ns_:
+            return
+        if QtGui.QMessageBox.question(dlg, T("Hazır malzemeleri güncelle"),
+                                      T("Bu dosyadaki şu malzemeler eklentideki yeni halleriyle değiştirilsin mi? Dosyada bunları elle değiştirdiyseniz o değişiklikler silinir.")
+                                      + "\n\n" + ", ".join(display_name(n) for n in ns_)) != QtGui.QMessageBox.Yes:
+            return
+        docstore.refresh_builtin(doc, ns_)
+        changed()
+        refresh_lib()
+        if st["name"] in ns_:
+            fill_editor(st["name"], M.get(st["name"], doc=doc))
+            schedule(50, user=False)
+    btn_upd.clicked.connect(lambda *_a: do_upd())
+
     def refresh_lib(select=None):
+        sync_upd()
         lst.clear()
         lib = M.library(doc)
         user = M.load_user()

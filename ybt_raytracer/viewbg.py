@@ -63,7 +63,8 @@ void main(){
   c *= par.z;
   if (par.w > 1.5) c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   else if (par.w > 0.5) c = c * (1.0 + c * 0.25) / (1.0 + c);
-  gl_FragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 8 bitte renk basamakları (şerit) görünmesin
+  gl_FragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)) + n / 255.0, 1.0);
 }
 """
 
@@ -83,7 +84,8 @@ void main(){
   c *= par.z;
   if (par.w > 1.5) c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   else if (par.w > 0.5) c = c * (1.0 + c * 0.25) / (1.0 + c);
-  gl_FragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 8 bitte renk basamakları (şerit) görünmesin
+  gl_FragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)) + n / 255.0, 1.0);
 }
 """
 

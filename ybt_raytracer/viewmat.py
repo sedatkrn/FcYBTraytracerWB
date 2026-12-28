@@ -21,6 +21,7 @@ _NAME = "YBT_VIEWMAT"
 _SHARED_NAME = "YBT_ViewShared"
 _PLAIN_NAME = "YBT_VIEWMAT_PLAIN"
 _CB_NAME = "YBT_VIEWMAT_CB"
+_FL_NAME = "YBT_VIEWMAT_FLARE"
 MAX_LAYERS = 4
 MAX_SHADOW_LIGHTS = 8          # gerçek zamanlı gölge veren en çok ışık (Seçenekler > Genel)
 DEFAULT_SHADOW_LIGHTS = 3
@@ -243,6 +244,19 @@ def _ao_pass(action, amgr):
             pass
 
 
+def _flare_cb(_ud, action):
+    """Kare sonunda (SoAnnotation: saydamlardan sonra) lens flare."""
+    m = _st.get("flare")
+    if m is None or not m.active():
+        return
+    try:
+        coin = _coin()
+        if action.isOfType(coin.SoGLRenderAction.getClassTypeId()):
+            m.render(action.getState())
+    except Exception:
+        pass
+
+
 def _install_callbacks(gdoc):
     """Her 3B görünümün model kökünün (kamera ve ışıklardan sonra gelen düğüm) başına SoCallback ekler."""
     coin = _coin()
@@ -264,6 +278,7 @@ def _install_callbacks(gdoc):
                 sg.removeChild(i)
         except Exception:
             pass
+        _remove_flare(sg)
         _unref(cb)
         _unref(sg)
     _st["cbs"] = keep
@@ -286,6 +301,12 @@ def _install_callbacks(gdoc):
         cb.ref()
         sg.insertChild(cb, 0)
         _st["cbs"].append((sg, cb))
+        an = coin.SoAnnotation()                          # flare: sahnenin sonunda, saydam nesnelerden de sonra çizilir
+        an.setName(_FL_NAME)
+        c2 = coin.SoCallback()
+        c2.setCallback(_flare_cb)
+        an.addChild(c2)
+        sg.addChild(an)
     if _st["cbs"]:
         try:
             from . import viewmirror as _vmr
@@ -397,6 +418,10 @@ def _on_ctx_destroyed(key):
         if bgm is not None:
             grave.append(bgm.ctx)
             bgm.ctx = {}
+        flm = _st.get("flare")
+        if flm is not None:
+            grave.append(flm.ctx)
+            flm.ctx = {}
         try:
             from . import viewmirror as _vmr
             grave.append(_vmr._st.get("fbo"))
@@ -511,6 +536,15 @@ def _views_timer(on):
         t.stop()
 
 
+def _remove_flare(sg):
+    try:
+        for i in range(sg.getNumChildren() - 1, -1, -1):
+            if sg.getChild(i).getName().getString() == _FL_NAME:
+                sg.removeChild(i)
+    except Exception:
+        pass
+
+
 def _remove_callbacks():
     try:
         from . import viewmirror as _vmr
@@ -524,6 +558,7 @@ def _remove_callbacks():
                 sg.removeChild(i)
         except Exception:
             pass
+        _remove_flare(sg)
         _unref(cb)
         _unref(sg)
     _st["cbs"] = []
@@ -1116,6 +1151,51 @@ def _ao_setup(doc, diag):
         env["flags"]["ao"] = float(S.AO_STRENGTH) if mgr.active() else 0.0
 
 
+def flare_enabled():
+    """Görünümde lens flare açık mı. Makineye özgü kullanıcı parametresi, varsayılan açık (ışığın kendi flare'ı ve Render
+    panelindeki lens flare kutusu da açık olmalı)."""
+    try:
+        import FreeCAD
+        return bool(FreeCAD.ParamGet(_PARAM).GetBool("ViewFlare", True))
+    except Exception:
+        return True
+
+
+def set_flare_enabled(on):
+    try:
+        import FreeCAD
+        FreeCAD.ParamGet(_PARAM).SetBool("ViewFlare", bool(on))
+    except Exception:
+        pass
+    if _st.get("on"):
+        _schedule(50)
+
+
+def _flare_setup(doc):
+    """Flare'ı açık ışıkları yöneticiye verir (yoksa kapatır)."""
+    from . import settings as S
+    from . import viewflare as _vf
+    fl = _vf.collect(doc, S) if flare_enabled() else []
+    m = _st.get("flare")
+    if m is None:
+        if not fl:
+            return
+        m = _st["flare"] = _vf.Manager()
+    m.set(fl, getattr(S, "FLARE_INTENSITY", 1.0), lambda: _get_sc(doc))
+
+
+def refresh_flare():
+    """Yalnız lens flare ayarı değişti (Render paneli)."""
+    if not _st["on"]:
+        return
+    try:
+        import FreeCAD
+        _flare_setup(FreeCAD.ActiveDocument)
+        _redraw()
+    except Exception:
+        pass
+
+
 def _mirror_setup(doc, targets, diag, cen):
     """Yansıtıcı ve saydam olmayan malzemeli nesnelerden en büyük düz yüzü düzlemsel yansıma düzlemi seçer."""
     from . import viewmirror as _vmr
@@ -1191,6 +1271,7 @@ def refresh(doc=None):
             _unref(_st["tex"].pop(k_)[0])
         _install_shared()
         _apply_shadow(sh_info)
+        _flare_setup(doc)
     except Exception as ex:
         import traceback
         FreeCAD.Console.PrintWarning("YBT görünüm malzemesi: ortam / ışıklar okunamadı (%s)\n%s" % (ex, traceback.format_exc()))
@@ -1244,6 +1325,7 @@ def refresh_lights(doc=None):
         _bg_setup(new.get("bg"))                      # ENV_ROT / yoğunluk / pozlama değişmiş olabilir
         _push_lvals(new)
         _apply_shadow(_st.get("sh_info"))
+        _flare_setup(doc)
         try:
             _probe_update(doc)                        # ışık imzası değişti: sürükleme bitince (gecikmeli) yeniden pişer
         except Exception:
@@ -1528,6 +1610,12 @@ def _suspend():
     if amgr is not None:
         try:
             amgr.release(_gl_widget())
+        except Exception:
+            pass
+    flm = _st.pop("flare", None)
+    if flm is not None:
+        try:
+            flm.release(_gl_widget())
         except Exception:
             pass
     bgm = _st.pop("bgm", None)
